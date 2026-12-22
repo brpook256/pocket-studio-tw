@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $script = Join-Path $UpstreamDir 'Apps\Desktop\build-tauri-release.ps1'
 if (-not (Test-Path $script)) { throw "Upstream build script not found: $script" }
 
-$text = Get-Content $script -Raw
+$text = (Get-Content $script -Raw) -replace "`r`n", "`n"
 
 $old = @'
 $msvcRoot = Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC' -Directory |
@@ -37,6 +37,8 @@ $msvcRoot = @(
 } | Select-Object -First 1
 '@
 
+$old = $old -replace "`r`n", "`n"
+$new = $new -replace "`r`n", "`n"
 if ($text.Contains($new)) {
     Write-Host 'MSVC discovery patch already applied, skipping.'
 }
