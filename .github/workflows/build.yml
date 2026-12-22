@@ -93,6 +93,18 @@ jobs:
         working-directory: upstream/Apps/Mobile
         run: npm ci
 
+      # ort-sys 2.0.0-rc.10 copy_dylibs unwraps fs::copy into
+      # target/release/{,examples,deps}; on a fresh runner examples/
+      # does not exist yet and its build script panics NotFound.
+      # Pre-create the directories it copies DirectML.dll into.
+      - name: Pre-create ort-sys DLL target directories
+        shell: pwsh
+        run: |
+          foreach ($sub in '', 'examples', 'deps') {
+            $dir = Join-Path 'upstream/Apps/Desktop/target/release' $sub
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            Write-Host "created $dir"
+          }
       - name: Build portable ZIP (upstream release script)
         shell: pwsh
         working-directory: upstream/Apps/Desktop
