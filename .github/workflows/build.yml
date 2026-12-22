@@ -1,0 +1,120 @@
+name: Build Pocket Studio TW (Windows portable)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # Upstream Pocket Monitor, pinned to the snapshot verified in phase 0.
+  UPSTREAM_REPO: https://github.com/fav-devs/Pocket-Monitor.git
+  UPSTREAM_COMMIT: e6b6e0467290a4e0ec3d2c4508297f6c351f392a
+  # BtbN LGPL shared FFmpeg (no --enable-gpl / --enable-nonfree; upstream
+  # release script enforces this gate).
+  FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 (Expo web export)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Swift for Windows (installs into %LocalAppData%\\Programs\\Swift)
+        uses: tryswift/setup-swift@v1
+        with:
+          swift-version: '6.3.3'
+          windows-minimal: true
+
+      - name: Verify Swift
+        shell: pwsh
+        run: |
+          swift --version
+          Get-ChildItem "$env:LOCALAPPDATA\\Programs\\Swift\\Toolchains" -Directory |
+            Select-Object -ExpandProperty Name
+
+      - name: Install Vulkan SDK (upstream script expects C:\\VulkanSDK\\<version>)
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install vulkan-sdk failed: $LASTEXITCODE" }
+          Get-ChildItem 'C:\\VulkanSDK' -Directory | Select-Object -ExpandProperty Name
+
+      - name: Download LGPL shared FFmpeg (BtbN)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile $zip
+          $dest = Join-Path $env:RUNNER_TEMP 'ffmpeg'
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $root = Get-ChildItem $dest -Directory | Select-Object -First 1
+          if (-not $root) { throw 'FFmpeg archive has no top-level folder.' }
+          foreach ($sub in 'include', 'lib', 'bin') {
+            if (-not (Test-Path (Join-Path $root.FullName $sub))) {
+              throw "FFmpeg folder is missing $sub : $($root.FullName)"
+            }
+          }
+          # Upstream staging copies LICENSE.txt from the FFmpeg root.
+          $license = Join-Path $root.FullName 'LICENSE.txt'
+          if (-not (Test-Path $license)) {
+            $alt = Get-ChildItem $root.FullName -Recurse -File -Include 'LICENSE.txt', 'LGPL*.txt' |
+              Select-Object -First 1
+            if ($alt) { Copy-Item $alt.FullName $license }
+            else { Set-Content -Path $license -Value 'FFmpeg LGPL build by BtbN. See https://github.com/BtbN/FFmpeg-Builds' }
+          }
+          & (Join-Path $root.FullName 'bin\\ffmpeg.exe') -version | Select-Object -First 1
+          "FFMPEG_DIR=$($root.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "FFMPEG_DIR=$($root.FullName)"
+
+      - name: Clone upstream Pocket Monitor (pinned commit)
+        shell: pwsh
+        run: |
+          git clone $env:UPSTREAM_REPO upstream
+          Push-Location upstream
+          git checkout $env:UPSTREAM_COMMIT
+          git log -1 --oneline
+          Pop-Location
+
+      - name: Apply Pocket Studio TW patches to upstream
+        shell: pwsh
+        run: ./scripts/patch-upstream.ps1 -UpstreamDir upstream
+
+      - name: Install mobile UI dependencies (npm ci)
+        shell: pwsh
+        working-directory: upstream/Apps/Mobile
+        run: npm ci
+
+      - name: Build portable ZIP (upstream release script)
+        shell: pwsh
+        working-directory: upstream/Apps/Desktop
+        run: ./build-tauri-release-assets.ps1 -PortableOnly
+
+      - name: Stage artifact (ZIP + SHA256 + Pocket Studio TW overlay)
+        shell: pwsh
+        run: |
+          $dist = 'upstream/Apps/Desktop/dist/tauri'
+          $out = 'artifact'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item (Join-Path $dist '*.zip') $out
+          Copy-Item (Join-Path $dist 'SHA256SUMS.txt') $out
+          Copy-Item 'overlay/pocket-studio' (Join-Path $out 'pocket-studio') -Recurse
+          Get-ChildItem $out -Recurse -File | ForEach-Object {
+            '{0}  {1:N1} MB' -f $_.FullName, ($_.Length / 1MB)
+          }
+          Get-Content (Join-Path $out 'SHA256SUMS.txt')
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-studio-tw-windows-portable
+          path: artifact/
+          if-no-files-found: error
