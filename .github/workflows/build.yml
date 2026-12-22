@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install Swift for Windows (installs into %LocalAppData%\\Programs\\Swift)
+      - name: Install Swift for Windows (installs into %LocalAppData%\Programs\Swift)
         uses: tryswift/setup-swift@v1
         with:
           swift-version: '6.3.3'
@@ -39,15 +39,15 @@ jobs:
         shell: pwsh
         run: |
           swift --version
-          Get-ChildItem "$env:LOCALAPPDATA\\Programs\\Swift\\Toolchains" -Directory |
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Toolchains" -Directory |
             Select-Object -ExpandProperty Name
 
-      - name: Install Vulkan SDK (upstream script expects C:\\VulkanSDK\\<version>)
+      - name: Install Vulkan SDK (upstream script expects C:\VulkanSDK\<version>)
         shell: pwsh
         run: |
           choco install vulkan-sdk -y --no-progress
           if ($LASTEXITCODE -ne 0) { throw "choco install vulkan-sdk failed: $LASTEXITCODE" }
-          Get-ChildItem 'C:\\VulkanSDK' -Directory | Select-Object -ExpandProperty Name
+          Get-ChildItem 'C:\VulkanSDK' -Directory | Select-Object -ExpandProperty Name
 
       - name: Download LGPL shared FFmpeg (BtbN)
         shell: pwsh
@@ -71,7 +71,7 @@ jobs:
             if ($alt) { Copy-Item $alt.FullName $license }
             else { Set-Content -Path $license -Value 'FFmpeg LGPL build by BtbN. See https://github.com/BtbN/FFmpeg-Builds' }
           }
-          & (Join-Path $root.FullName 'bin\\ffmpeg.exe') -version | Select-Object -First 1
+          & (Join-Path $root.FullName 'bin\ffmpeg.exe') -version | Select-Object -First 1
           "FFMPEG_DIR=$($root.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "FFMPEG_DIR=$($root.FullName)"
 
