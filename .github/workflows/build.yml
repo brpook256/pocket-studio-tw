@@ -93,22 +93,48 @@ jobs:
         working-directory: upstream/Apps/Mobile
         run: npm ci
 
-      # ort-sys 2.0.0-rc.10 copy_dylibs unwraps fs::copy into
-      # target/release/{,examples,deps}; on a fresh runner examples/
-      # does not exist yet and its build script panics NotFound.
-      # Pre-create the directories it copies DirectML.dll into.
+      # ort-sys build.rs copies DirectML.dll into target/release/{,examples,deps}
+      # and fails if those directories do not exist yet on a clean build.
       - name: Pre-create ort-sys DLL target directories
         shell: pwsh
         run: |
-          foreach ($sub in '', 'examples', 'deps') {
-            $dir = Join-Path 'upstream/Apps/Desktop/target/release' $sub
-            New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            Write-Host "created $dir"
+          foreach ($base in 'upstream/Apps/Desktop/target/release',
+                            'upstream/Apps/Desktop/target/release/build') {
+            foreach ($sub in '', 'examples', 'deps') {
+              $dir = if ($sub) { Join-Path $base $sub } else { $base }
+              New-Item -ItemType Directory -Force -Path $dir | Out-Null
+              Write-Host "created $dir"
+            }
           }
+
       - name: Build portable ZIP (upstream release script)
         shell: pwsh
         working-directory: upstream/Apps/Desktop
         run: ./build-tauri-release-assets.ps1 -PortableOnly
+
+      - name: Ensure DirectML.dll is in the portable ZIP
+        shell: pwsh
+        run: |
+          $dist = 'upstream/Apps/Desktop/dist/tauri'
+          $portable = Get-ChildItem $dist -Directory |
+            Where-Object { $_.Name -like 'PocketMonitor-*-windows-x64' } |
+            Select-Object -First 1
+          if (-not $portable) { throw "Portable folder not found in $dist" }
+          $dest = Join-Path $portable.FullName 'DirectML.dll'
+          if (Test-Path $dest) {
+            Write-Host 'DirectML.dll already in portable folder.'
+          } else {
+            $src = @('upstream/Apps/Desktop/target/release/build/DirectML.dll',
+                     'upstream/Apps/Desktop/target/release/DirectML.dll') |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $src) { throw 'DirectML.dll not found under target/release' }
+            Copy-Item $src $dest -Force
+            $zip = Join-Path $dist ($portable.Name + '.zip')
+            Compress-Archive -Path (Join-Path $portable.FullName '*') -DestinationPath $zip -Force -CompressionLevel Optimal
+            $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+            Set-Content -Path (Join-Path $dist 'SHA256SUMS.txt') -Value "$hash  $($portable.Name).zip" -Encoding utf8
+            Write-Host "Copied DirectML.dll from $src into portable ZIP."
+          }
 
       - name: Stage artifact (ZIP + SHA256 + Pocket Studio TW overlay)
         shell: pwsh
