@@ -25,16 +25,26 @@ $msvcRoot = Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\2022\B
 '@
 
 $new = @'
-# Pocket Studio TW patch: find MSVC in any VS2022 edition / install root
-# (GitHub windows-latest has Enterprise under "Program Files").
+# Pocket Studio TW patch: find MSVC under any VS version / edition.
+# windows-latest may ship VS2026 (18.x) instead of VS2022, so do not
+# hardcode year or edition: wildcard both install roots.
 $msvcRoot = @(
-    'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC',
-    'C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Tools\MSVC',
-    'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC',
-    'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC'
-) | Where-Object { Test-Path $_ } | ForEach-Object {
-    Get-ChildItem $_ -Directory | Sort-Object Name -Descending | Select-Object -First 1
-} | Select-Object -First 1
+    'C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*',
+    'C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*',
+    'C:\Program Files\Microsoft Visual Studio\*\VC\Tools\MSVC\*',
+    'C:\Program Files (x86)\Microsoft Visual Studio\*\VC\Tools\MSVC\*'
+) | ForEach-Object {
+    Get-ChildItem $_ -Directory -ErrorAction SilentlyContinue
+} | Sort-Object Name -Descending | Select-Object -First 1
+if (-not $msvcRoot) {
+    foreach ($vsRoot in 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Microsoft Visual Studio') {
+        Write-Host "MSVC search: $vsRoot exists=$(Test-Path $vsRoot)"
+        if (Test-Path $vsRoot) {
+            Get-ChildItem $vsRoot -Directory -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host "  $($_.FullName)" }
+        }
+    }
+}
 '@
 
 $old = $old -replace "`r`n", "`n"
