@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Simulate scripts/patch-upstream.ps1's UI increment against a snapshot.
+
+Copies only the upstream files the manifest touches into a temp tree,
+applies overlay copies + replacements with the same semantics as the
+PowerShell script (newline-insensitive, idempotent, missing anchor is an
+error), then re-applies to prove idempotence and once more on a CRLF
+variant. Also checks the MSVC anchor still exists in the snapshot.
+
+Usage: python3 scripts/simulate_patch.py [upstream_snapshot_dir]
+Default snapshot: ~/workspace/dji-pocket3/Pocket-Monitor
+"""
+import json
+import pathlib
+import shutil
+import sys
+import tempfile
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+SNAPSHOT = pathlib.Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else (
+    pathlib.Path.home() / "workspace/dji-pocket3/Pocket-Monitor"
+)
+MANIFEST = REPO / "overlay/pocket-studio/ui/replacements.json"
+
+MSVC_OLD = (
+    "$msvcRoot = Get-ChildItem 'C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\"
+    "BuildTools\\VC\\Tools\\MSVC' -Directory |\n"
+    "    Sort-Object Name -Descending | Select-Object -First 1\n"
+)
+
+
+def apply_manifest(root: pathlib.Path, manifest: dict) -> tuple[int, int]:
+    for copy in manifest["copies"]:
+        src = REPO / copy["from"]
+        dst = root / copy["to"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+    texts: dict[str, str] = {}
+    applied = skipped = 0
+    for r in manifest["replacements"]:
+        rel = r["file"]
+        if rel not in texts:
+            texts[rel] = (root / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+        old = r["old"].replace("\r\n", "\n")
+        new = r["new"].replace("\r\n", "\n")
+        # Insertion patches keep the anchor inside new: check new first
+        # for those only, or they would re-apply on every run.
+        if r.get("insert") and new in texts[rel]:
+            skipped += 1
+        elif old in texts[rel]:
+            texts[rel] = texts[rel].replace(old, new)
+            applied += 1
+        elif new in texts[rel]:
+            skipped += 1
+        else:
+            raise SystemExit(f"ANCHOR MISSING in {rel}: {old[:80]!r}")
+    for rel, text in texts.items():
+        (root / rel).write_text(text, encoding="utf-8")
+    return applied, skipped
+
+
+def main() -> None:
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    files = sorted({r["file"] for r in manifest["replacements"]})
+    print(f"manifest: {len(manifest['replacements'])} replacements, "
+          f"{len(manifest['copies'])} copies, {len(files)} upstream files")
+
+    build_script = (SNAPSHOT / "Apps/Desktop/build-tauri-release.ps1").read_text(
+        encoding="utf-8").replace("\r\n", "\n")
+    assert MSVC_OLD in build_script, "MSVC anchor missing from snapshot"
+    print("MSVC anchor: present")
+
+    with tempfile.TemporaryDirectory(prefix="pocket-ui-patch-") as tmp:
+        root = pathlib.Path(tmp)
+        for rel in files:
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(SNAPSHOT / rel, dst)
+
+        applied, skipped = apply_manifest(root, manifest)
+        print(f"first apply: {applied} applied, {skipped} already present")
+        assert applied == len(manifest["replacements"]) and skipped == 0
+
+        applied2, skipped2 = apply_manifest(root, manifest)
+        print(f"second apply (idempotence): {applied2} applied, {skipped2} already present")
+        assert applied2 == 0 and skipped2 == len(manifest["replacements"])
+
+        # CRLF variant: re-copy one file with CRLF endings, apply again.
+        rel = "Apps/Mobile/src/features/pairing/CamerasScreen.tsx"
+        crlf = (SNAPSHOT / rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        (root / rel).write_bytes(crlf)
+        applied3, _ = apply_manifest(root, manifest)
+        print(f"CRLF re-apply of {rel}: {applied3} replacements applied")
+        assert applied3 > 0
+
+        home = (root / rel).read_text(encoding="utf-8")
+        for needle in ("OneClickHero", "oneClickCamera?.name",
+                       "camera.path.kind !== 'softap'", "已儲存相機", "尚無相機"):
+            assert needle in home, f"home missing {needle}"
+        assert "sorted[0]" not in home.split("<OneClickHero")[1].split("/>")[0], \
+            "hero must not open the most recent saved camera regardless of path kind"
+        hero = (root / "Apps/Mobile/src/features/pairing/OneClickHero.tsx").read_text(encoding="utf-8")
+        for needle in ("export function OneClickHero", "連線", "開啟監看", "配對相機",
+                       "相機連上 Wi-Fi → 自動找到相機 → 開啟監看"):
+            assert needle in hero, f"hero missing {needle}"
+        assert "加入相機 Wi-Fi" not in hero and "加入相機 Wi-Fi" not in home
+        copy = (root / "Apps/Mobile/src/features/pairing/copy.ts").read_text(encoding="utf-8")
+        assert "setupOrder: SetupKind[] = ['station', 'hotspot']" in copy, \
+            "first setup must offer home Wi-Fi / PC hotspot only, never camera Wi-Fi"
+        assert "加入相機 Wi-Fi" not in copy
+        backend = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        assert backend.count("Pocket Studio TW 不會讓電腦加入相機的 Wi-Fi") == 2, \
+            "both SoftAP join entry points must refuse (station-first gate)"
+        album = (root / "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx").read_text(encoding="utf-8")
+        assert "相簿下載即將推出" in album
+        brand = (root / "Apps/Mobile/src/features/startup/brand.ts").read_text(encoding="utf-8")
+        assert "Pocket Studio TW" in brand
+        print("content checks: hero, zh home, album banner, brand OK")
+    print("SIMULATION OK")
+
+
+if __name__ == "__main__":
+    main()

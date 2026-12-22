@@ -93,8 +93,15 @@ jobs:
         working-directory: upstream/Apps/Mobile
         run: npm ci
 
-      # ort-sys build.rs copies DirectML.dll into target/release/{,examples,deps}
-      # and fails if those directories do not exist yet on a clean build.
+      # ort-sys 2.0.0-rc.10 copy_libraries (build.rs:100-126) copies
+      # DirectML.dll into OUT_DIR.ancestors().nth(3) plus its examples/
+      # and deps/ subdirs, unwrapping fs::copy. It assumed the old Cargo
+      # layout target/release/build/<pkg>-<hash>/out, where nth(3) is
+      # target/release. The runner's newer Cargo puts OUT_DIR one level
+      # deeper (build/<pkg>/<hash>/out), so nth(3) is target/release/build
+      # (run #5 log: target\release\build\DirectML.dll) and
+      # build/examples + build/deps do not exist on a fresh runner.
+      # Pre-create both layouts' directories.
       - name: Pre-create ort-sys DLL target directories
         shell: pwsh
         run: |
@@ -112,6 +119,10 @@ jobs:
         working-directory: upstream/Apps/Desktop
         run: ./build-tauri-release-assets.ps1 -PortableOnly
 
+      # With the deeper OUT_DIR layout DirectML.dll lands in
+      # target/release/build instead of target/release, so upstream
+      # staging (which looks in target/release) silently omits it from
+      # the portable ZIP. Put it back and re-zip if that happened.
       - name: Ensure DirectML.dll is in the portable ZIP
         shell: pwsh
         run: |

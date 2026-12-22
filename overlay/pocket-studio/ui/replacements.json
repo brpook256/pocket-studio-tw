@@ -1,0 +1,885 @@
+{
+  "comment": "Pocket Studio TW phase-2 replacements (station-first): one-click hero + zh-TW copy, first-setup offers only home Wi-Fi / PC hotspot, and the desktop backend refuses to join the camera SoftAP. Applied by scripts/patch-upstream.ps1; simulated by scripts/simulate_patch.py. Anchors are verbatim upstream strings; matching is newline-format insensitive and idempotent.",
+  "copies": [
+    {
+      "from": "overlay/pocket-studio/ui/OneClickHero.tsx",
+      "to": "Apps/Mobile/src/features/pairing/OneClickHero.tsx"
+    }
+  ],
+  "replacements": [
+    {
+      "file": "Apps/Mobile/src/features/startup/brand.ts",
+      "old": "name: 'Pocket Monitor'",
+      "new": "name: 'Pocket Studio TW'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/startup/brand.ts",
+      "old": "monogram: 'PM'",
+      "new": "monogram: 'PS'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'cameras', title: 'Cameras', href: '/' }",
+      "new": "{ id: 'cameras', title: '相機', href: '/' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'monitor', title: 'Monitor', href: '/live' }",
+      "new": "{ id: 'monitor', title: '監看', href: '/live' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'media', title: 'Media', href: '/media' }",
+      "new": "{ id: 'media', title: '相簿', href: '/media' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'multiview', title: 'Multiview', href: '/multiview' }",
+      "new": "{ id: 'multiview', title: '多機監看', href: '/multiview' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'watcher', title: 'Watch a feed', href: '/watcher' }",
+      "new": "{ id: 'watcher', title: '觀看串流', href: '/watcher' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'server', title: 'Server', href: '/server' }",
+      "new": "{ id: 'server', title: '伺服器', href: '/server' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/shell/destinations.ts",
+      "old": "{ id: 'settings', title: 'Settings', href: '/settings' }",
+      "new": "{ id: 'settings', title: '設定', href: '/settings' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "import { DesktopHomeSection, useDesktopHome } from './desktop/DesktopHome';",
+      "new": "import { DesktopHomeSection, useDesktopHome } from './desktop/DesktopHome';\nimport { OneClickHero } from './OneClickHero';",
+      "insert": true
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "  const openCamera = (camera: SavedCamera) => (liveId === camera.id ? router.push('/live') : connectSaved(camera));",
+      "new": "  const openCamera = (camera: SavedCamera) => (liveId === camera.id ? router.push('/live') : connectSaved(camera));\n  // Pocket Studio TW station-first: the one-click hero only ever opens a camera that\n  // joined the operator's Wi-Fi (home router or this PC's hotspot). A saved SoftAP\n  // record never qualifies, so one click can never make this PC join the camera's\n  // own Wi-Fi; with no station camera saved the hero leads to first setup instead.\n  const oneClickCamera = sorted.find((camera) => camera.path.kind !== 'softap');",
+      "insert": true
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "        {sorted.length ? (",
+      "new": "        <OneClickHero\n          cameraName={oneClickCamera?.name}\n          networkName={oneClickCamera?.path.ssid || undefined}\n          live={!!oneClickCamera && liveId === oneClickCamera.id}\n          busy={busy}\n          onPress={() => (oneClickCamera ? openCamera(oneClickCamera) : router.push('/pair'))}\n        />\n\n        {sorted.length ? (",
+      "insert": true
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityLabel={`${live ? 'Open monitor' : 'Connect'} ${camera.name}`}",
+      "new": "accessibilityLabel={`${live ? '開啟監看' : '連線'} ${camera.name}`}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityLabel={demoLive ? 'Open monitor Try the demo camera' : 'Start demo Try the demo camera'}",
+      "new": "accessibilityLabel={demoLive ? '開啟監看 試用示範相機' : '開始示範 試用示範相機'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{ label: 'Open monitor', icon: Video01Icon",
+      "new": "{ label: '開啟監看', icon: Video01Icon"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{demoLive ? 'Open monitor' : 'Start demo'}",
+      "new": "{demoLive ? '開啟監看' : '開始示範'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "label: `Connect over ${pathKindTitle(camera.path.kind)}`",
+      "new": "label: `透過${pathKindTitle(camera.path.kind)}連線`"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "label: 'Add setup'",
+      "new": "label: '新增連線方式'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Rename camera\"",
+      "new": "title=\"重新命名相機\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "label: 'Rename'",
+      "new": "label: '重新命名'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Forget camera?\"",
+      "new": "title=\"忘記這台相機？\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "label: 'Forget camera'",
+      "new": "label: '忘記這台相機'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "placeholder=\"Name\"",
+      "new": "placeholder=\"名稱\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "confirmTitle=\"Forget\"",
+      "new": "confirmTitle=\"忘記\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "message={`Removes ${removeTarget?.name ?? 'the camera'} and its Wi-Fi password from this ${desktopCameraEnabled ? 'PC' : 'phone'}.`}",
+      "new": "message={`將從這台${desktopCameraEnabled ? '電腦' : '手機'}移除 ${removeTarget?.name ?? '相機'} 與它的 Wi-Fi 密碼。`}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Cameras\"",
+      "new": "title=\"相機\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "\n          Cameras\n",
+      "new": "\n          相機\n"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityLabel=\"Scanning for cameras\"",
+      "new": "accessibilityLabel=\"正在搜尋相機\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "label=\"Media library\"",
+      "new": "label=\"相簿\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "label=\"Pair a new camera\"",
+      "new": "label=\"配對新相機\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Pair camera\"",
+      "new": "title=\"配對相機\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityLabel=\"Settings\"",
+      "new": "accessibilityLabel=\"設定\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "Try the demo camera",
+      "new": "試用示範相機"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{demoLive ? 'Live' : 'Simulated'}",
+      "new": "{demoLive ? '監看中' : '模擬畫面'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Multiview\"",
+      "new": "title=\"多機監看\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Join as watcher\"",
+      "new": "title=\"加入觀看\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "title=\"Server\"",
+      "new": "title=\"伺服器\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "<SectionTitle title=\"Saved\" />",
+      "new": "<SectionTitle title=\"已儲存相機\" />"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "<SectionTitle title=\"Nearby\" dot={colors.primary} />",
+      "new": "<SectionTitle title=\"附近的相機\" dot={colors.primary} />"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "<SectionTitle title=\"More ways to monitor\" dot={colors.accent} />",
+      "new": "<SectionTitle title=\"更多監看方式\" dot={colors.accent} />"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityHint={live ? 'Live now' : sighting ? 'Nearby, ready to connect' : 'Turn the camera on to connect'}",
+      "new": "accessibilityHint={live ? '正在監看' : sighting ? '在附近，可以連線' : '請開啟相機電源再連線'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{ label: 'Live', dot: colors.dotPink }",
+      "new": "{ label: '監看中', dot: colors.dotPink }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{ label: 'Nearby', dot: colors.success }",
+      "new": "{ label: '附近', dot: colors.success }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{ label: 'Online', dot: colors.success }",
+      "new": "{ label: '線上', dot: colors.success }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "{ label: 'Last used' }",
+      "new": "{ label: '上次使用' }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityLabel={`Pair ${n.name}`}",
+      "new": "accessibilityLabel={`配對 ${n.name}`}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "accessibilityHint={n.pairable ? 'Needs approval on the camera' : 'Not in pairing mode yet'}",
+      "new": "accessibilityHint={n.pairable ? '需要在相機上確認' : '尚未進入配對模式'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "detail: n.pairable ? modelDisplayName(n.model) : 'Not in pairing mode'",
+      "new": "detail: n.pairable ? modelDisplayName(n.model) : '尚未進入配對模式'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "badge: n.pairable ? { label: 'Pair', dot: colors.primary } : undefined",
+      "new": "badge: n.pairable ? { label: '配對', dot: colors.primary } : undefined"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": ">No cameras yet</Text>",
+      "new": ">尚無相機</Text>"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/CamerasScreen.tsx",
+      "old": "<Button title=\"Pair a camera\"",
+      "new": "<Button title=\"配對相機\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "heading={pending.demo ? 'Demo camera' : pending.firstPair ? 'Pair a camera' : 'Connect camera'}",
+      "new": "heading={pending.demo ? '示範相機' : pending.firstPair ? '配對相機' : '連線相機'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "const cameraName = pending.target?.name ?? identity?.name ?? 'The camera';",
+      "new": "const cameraName = pending.target?.name ?? identity?.name ?? '相機';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "title = 'Nothing to connect';",
+      "new": "title = '沒有要連線的相機';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "primary = { title: 'Cameras', enabled: true",
+      "new": "primary = { title: '相機', enabled: true"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "title = `Couldn't connect to ${cameraName}`;",
+      "new": "title = `無法連線到 ${cameraName}`;"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "{ title: 'Try again', enabled: true, onPress: retry }",
+      "new": "{ title: '再試一次', enabled: true, onPress: retry }"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "let back: { title: string; onPress: () => void } | null = { title: 'Cancel', onPress: exit };",
+      "new": "let back: { title: string; onPress: () => void } | null = { title: '取消', onPress: exit };"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "back = { title: 'Back', onPress: exit };",
+      "new": "back = { title: '返回', onPress: exit };"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "{ title: 'Camera', value:",
+      "new": "{ title: '相機', value:"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "{ title: 'Setup', value:",
+      "new": "{ title: '連線方式', value:"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "progress={busy ? connection.detail ?? 'Connecting' : null}",
+      "new": "progress={busy ? connection.detail ?? '連線中' : null}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "{ id: 'diagnostics', title: 'Share Diagnostics'",
+      "new": "{ id: 'diagnostics', title: '分享診斷記錄'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+      "old": "{ id: 'watch', title: 'Watch a feed'",
+      "new": "{ id: 'watch', title: '觀看串流'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "openSettings: 'Open Settings',",
+      "new": "openSettings: '開啟設定',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "bluetoothOff: 'Bluetooth is off. Turn it on in Control Center or Settings, then try again.',",
+      "new": "bluetoothOff: '藍牙已關閉。請開啟藍牙後再試一次。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "bluetoothNotReady: 'Bluetooth is not ready yet. Try again in a moment.',",
+      "new": "bluetoothNotReady: '藍牙尚未就緒，請稍後再試。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "preCheckTitle: 'Check first',",
+      "new": "preCheckTitle: '先檢查',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "preCheck: 'Turn off DJI Frame Tap and force quit DJI Mimo.',",
+      "new": "preCheck: '請關閉 DJI Frame Tap，並結束附近手機上的 DJI Mimo。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "scanEmptyTitle: 'Still looking',",
+      "new": "scanEmptyTitle: '正在尋找',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "scanEmptyHint: 'Move closer. Turn off Frame Tap and force quit DJI Mimo on nearby phones.',",
+      "new": "scanEmptyHint: '請靠近相機，關閉 Frame Tap 並結束附近手機上的 DJI Mimo。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "pairingDeferred: 'The camera is not ready to pair yet. Force quit DJI Mimo on nearby phones, then try again.',",
+      "new": "pairingDeferred: '相機尚未準備好配對。請結束附近手機上的 DJI Mimo 後再試。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "\"The camera didn't answer over Wi-Fi. Force quit DJI Mimo on nearby phones, pause any VPN, then try again.\"",
+      "new": "'相機沒有透過 Wi-Fi 回應。請結束附近手機上的 DJI Mimo、暫停 VPN 後再試。'"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "bluetoothTimedOut: \"The camera didn't respond. Turn off Frame Tap and force quit DJI Mimo on nearby phones, then try again.\",",
+      "new": "bluetoothTimedOut: '相機沒有回應。請關閉 Frame Tap、結束附近手機上的 DJI Mimo 後再試。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "bluetoothEnded: 'The camera ended the connection. Force quit DJI Mimo on nearby phones, then try again.',",
+      "new": "bluetoothEnded: '相機結束了連線。請結束附近手機上的 DJI Mimo 後再試。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "if (!trimmed) return 'The connection stopped. Check the camera is on and nearby.';",
+      "new": "if (!trimmed) return '連線已停止。請確認相機已開機並在附近。';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "titles: ['Find your camera', 'Approve on the camera', 'Join camera Wi-Fi', 'Open video link'],",
+      "new": "titles: ['尋找相機', '在相機上確認', '相機連上 Wi-Fi', '開啟監看畫面'],"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "'Turn the camera on and keep it close.',",
+      "new": "'開啟相機電源，放在電腦旁邊。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "'Can take 90 seconds. Keep this app open.',",
+      "new": "'最多約 90 秒，請保持程式開啟。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "'Tap Join when the phone asks. Pause any VPN or ad blocker.',",
+      "new": "'相機連上 Wi-Fi 後會自動尋找；VPN 或廣告封鎖請先暫停。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "title: 'Allow access',",
+      "new": "title: '允許存取',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "{ id: 'bluetooth', title: 'Bluetooth' },",
+      "new": "{ id: 'bluetooth', title: '藍牙' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "{ id: 'localNetwork', title: 'Local Network' },",
+      "new": "{ id: 'localNetwork', title: '區網' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "{ id: 'location', title: 'Location (Wi-Fi name only)' },",
+      "new": "{ id: 'location', title: '位置（僅 Wi-Fi 名稱）' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "action: 'Continue',",
+      "new": "action: '繼續',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "title: 'Camera Wi-Fi',\n    body: 'The camera’s own network',\n    action: 'Choose camera Wi-Fi',",
+      "new": "title: '相機 Wi-Fi',\n    body: '不使用：電腦不加入相機的 Wi-Fi',\n    action: '選擇相機 Wi-Fi',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "title: 'Wi-Fi',\n    body: 'A router or venue network',\n    action: 'Choose Wi-Fi',",
+      "new": "title: '家用 Wi-Fi',\n    body: '路由器網路，相機連進來',\n    action: '選擇家用 Wi-Fi',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "title: 'Hotspot',\n    body: 'This phone’s Personal Hotspot',\n    action: 'Choose hotspot',",
+      "new": "title: '電腦熱點',\n    body: '這台電腦開的熱點，相機連進來',\n    action: '選擇電腦熱點',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "title: 'How it connects',",
+      "new": "title: '連線方式',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "networkTitle: 'Choose the network',",
+      "new": "networkTitle: '選擇網路',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "networkHint: 'This phone must be on the same Wi-Fi.',",
+      "new": "networkHint: '電腦必須在同一個 Wi-Fi。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "networkRules: 'WPA2 only. Guest networks with client isolation won’t work.',",
+      "new": "networkRules: '僅支援 WPA2；有用戶端隔離的訪客網路無法使用。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "passwordTooShort: 'At least 8 characters.',",
+      "new": "passwordTooShort: '至少 8 個字元。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "scanQr: 'Scan Wi-Fi QR code',",
+      "new": "scanQr: '掃描 Wi-Fi QR 碼',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "scanQrUnavailable: 'Phone app only',",
+      "new": "scanQrUnavailable: '僅手機版可用',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "retryingTitle: 'Reconnecting…',",
+      "new": "retryingTitle: '重新連線中…',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "waitingTitle: 'Camera disconnected',",
+      "new": "waitingTitle: '相機已斷線',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "retrying: 'This can take up to 2 minutes.',",
+      "new": "retrying: '最多約需 2 分鐘。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "waiting: 'Turn the camera off and on, then retry.',",
+      "new": "waiting: '請將相機重新開機後再試。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "retryAction: 'Retry connection',",
+      "new": "retryAction: '重新連線',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "menuAction: 'Operator menu',",
+      "new": "menuAction: '回主選單',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Camera Wi-Fi';",
+      "new": "return '相機 Wi-Fi';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Hotspot';",
+      "new": "return '熱點';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "if (!at) return 'Never connected';",
+      "new": "if (!at) return '尚未連線過';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "if (s < 60) return 'Just now';",
+      "new": "if (s < 60) return '剛剛';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "if (m < 60) return `${m} min ago`;",
+      "new": "if (m < 60) return `${m} 分鐘前`;"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "if (h < 24) return `${h} h ago`;",
+      "new": "if (h < 24) return `${h} 小時前`;"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return d === 1 ? 'Yesterday' : `${d} days ago`;",
+      "new": "return d === 1 ? '昨天' : `${d} 天前`;"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "options.transport === 'station' ? 'Shared Wi-Fi' : options.transport === 'hotspot' ? 'Phone hotspot' : 'Camera Wi-Fi';",
+      "new": "options.transport === 'station' ? '共用 Wi-Fi' : options.transport === 'hotspot' ? '手機熱點' : '相機 Wi-Fi';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "{ id: 'bluetooth', title: 'Bluetooth link', from: 1, to: 3, activeLabel: 'FINDING' },",
+      "new": "{ id: 'bluetooth', title: '藍牙連線', from: 1, to: 3, activeLabel: '尋找中' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "{ id: 'approve', title: 'Camera approval', from: 3, to: 4, activeLabel: 'WAITING' },",
+      "new": "{ id: 'approve', title: '相機確認', from: 3, to: 4, activeLabel: '等待中' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "{ id: 'wifi', title: wifiTitle, subtitle: options.network, from: 4, to: 6, activeLabel: 'JOINING' },",
+      "new": "{ id: 'wifi', title: wifiTitle, subtitle: options.network, from: 4, to: 6, activeLabel: '加入中' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "{ id: 'datalink', title: 'Camera link', from: 6, to: 7, activeLabel: 'OPENING' },",
+      "new": "{ id: 'datalink', title: '相機連線', from: 6, to: 7, activeLabel: '開啟中' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "{ id: 'live', title: 'Live picture', from: 7, to: 8, activeLabel: 'STARTING' },",
+      "new": "{ id: 'live', title: '監看畫面', from: 7, to: 8, activeLabel: '啟動中' },"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "let stateLabel = done ? 'OK' : active ? r.activeLabel : 'WAITING';",
+      "new": "let stateLabel = done ? '完成' : active ? r.activeLabel : '等待中';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "if (active && failed) stateLabel = 'FAILED';",
+      "new": "if (active && failed) stateLabel = '失敗';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Idle';",
+      "new": "return '待命';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Scanning for camera…';",
+      "new": "return '正在搜尋相機…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Connecting (Bluetooth)…';",
+      "new": "return '藍牙連線中…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Approve on the camera screen';",
+      "new": "return '請在相機螢幕上確認';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Reading Wi-Fi credentials…';",
+      "new": "return '讀取 Wi-Fi 資訊中…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Joining camera Wi-Fi…';",
+      "new": "return '自動尋找相機中…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Opening datalink…';",
+      "new": "return '開啟相機連線中…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Starting live view…';",
+      "new": "return '啟動監看畫面中…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Connected';",
+      "new": "return '已連線';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Reconnecting…';",
+      "new": "return '重新連線中…';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Failed';",
+      "new": "return '連線失敗';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/presentation.ts",
+      "old": "return 'Disconnected';",
+      "new": "return '已斷線';"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/desktop/DesktopHome.tsx",
+      "old": "<SectionTitle title=\"Connect by address\" dot={colors.success} />",
+      "new": "<SectionTitle title=\"以位址連線\" dot={colors.success} />"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/desktop/DesktopHome.tsx",
+      "old": "title=\"Connect\"",
+      "new": "title=\"連線\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "emptyPull: 'Pull to refresh.',",
+      "new": "emptyPull: '下拉重新整理。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "selectingHint: 'Drag to select more',",
+      "new": "selectingHint: '拖曳可選更多',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "cachedOnly: 'Offline · clips on this phone',",
+      "new": "cachedOnly: '離線 · 本機片段',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "phoneEmpty: 'Downloads from the camera land here.',",
+      "new": "phoneEmpty: '從相機下載的檔案會放在這裡。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "const sourceTitles: Record<MediaLibrarySource, string> = { camera: 'Camera', phone: 'Phone' };",
+      "new": "const sourceTitles: Record<MediaLibrarySource, string> = { camera: '相機', phone: '本機' };"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "accessibilityLabel={s === 'camera' ? 'Media on the camera' : 'Clips on this phone'}",
+      "new": "accessibilityLabel={s === 'camera' ? '相機上的媒體' : '本機片段'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "  const notices = (\n    <>\n",
+      "new": "  const notices = (\n    <>\n      <View style={styles.notice}>\n        <Icon icon={Image01Icon} size={16} color={colors.mutedForeground} />\n        <Text style={[styles.noticeText, { color: colors.mutedForeground }]} numberOfLines={2}>\n          相簿下載即將推出：目前先瀏覽相機與本機片段，下載功能驗證後開放。\n        </Text>\n      </View>\n",
+      "insert": true
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"No clips on this phone\"",
+      "new": "title=\"本機尚無片段\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"Listing clips on camera…\"",
+      "new": "title=\"讀取相機片段中…\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"Couldn't list clips\"",
+      "new": "title=\"無法讀取片段\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "action={{ title: 'Try again', onPress: refresh }}",
+      "new": "action={{ title: '再試一次', onPress: refresh }}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"Camera disconnected\"",
+      "new": "title=\"相機已斷線\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"No matches\"",
+      "new": "title=\"沒有符合的片段\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"No matching clips\"",
+      "new": "title=\"沒有符合的片段\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "action={{ title: 'Clear filters',",
+      "new": "action={{ title: '清除篩選',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"No favorites yet\"",
+      "new": "title=\"尚無我的最愛\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title={sourceAvailable ? 'No clips yet' : 'No cached clips'}",
+      "new": "title={sourceAvailable ? '尚無片段' : '尚無快取片段'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "accessibilityLabel={lib.selecting ? 'Exit selection' : 'Back'}",
+      "new": "accessibilityLabel={lib.selecting ? '結束選取' : '返回'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "{`${lib.selected.length} selected`}",
+      "new": "{`已選 ${lib.selected.length} 項`}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title={allSelected ? 'Deselect all' : 'Select all'}",
+      "new": "title={allSelected ? '取消全選' : '全選'}"
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"Done\" label=\"Exit selection\"",
+      "new": "title=\"完成\" label=\"結束選取\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Refresh\"",
+      "new": "label=\"重新整理\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Deliveries\"",
+      "new": "label=\"傳送佇列\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Select\"",
+      "new": "label=\"選取\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title=\"Select\"",
+      "new": "title=\"選取\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Media settings\"",
+      "new": "label=\"相簿設定\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Exit selection\"",
+      "new": "label=\"結束選取\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "title={activeShoot ? activeShoot.name : 'Shoots'} label=\"Shoots\"",
+      "new": "title={activeShoot ? activeShoot.name : '拍攝專案'} label=\"拍攝專案\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "placeholder=\"Search clips\"",
+      "new": "placeholder=\"搜尋片段\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "accessibilityLabel=\"Search clips\"",
+      "new": "accessibilityLabel=\"搜尋片段\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "accessibilityLabel=\"Clear search\"",
+      "new": "accessibilityLabel=\"清除搜尋\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Sort and view\"",
+      "new": "label=\"排序與檢視\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+      "old": "label=\"Filter library\"",
+      "new": "label=\"篩選相簿\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "export const setupOrder: SetupKind[] = ['softap', 'station', 'hotspot'];",
+      "new": "// Pocket Studio TW station-first: first setup offers home Wi-Fi or this PC's hotspot\n// only; the camera joins that network, this PC never joins the camera's own Wi-Fi.\nexport const setupOrder: SetupKind[] = ['station', 'hotspot'];"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "hotspotChecks: ['Allow Others to Join', 'Maximize Compatibility'],",
+      "new": "hotspotChecks: ['先在 Windows 開啟行動熱點', '名稱與密碼要和 Windows 設定一致'],"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/copy.ts",
+      "old": "hotspotNameHint: 'As in Settings › General › About › Name.',",
+      "new": "hotspotNameHint: 'Windows 設定 › 網路和網際網路 › 行動熱點裡的名稱。',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/PairScreen.tsx",
+      "old": "title = hotspot ? 'Personal Hotspot' : NetworkSetupCopy.networkTitle;",
+      "new": "title = hotspot ? '電腦熱點' : NetworkSetupCopy.networkTitle;"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/PairScreen.tsx",
+      "old": "title: kind === 'station' ? 'Connect over Wi-Fi' : kind === 'hotspot' ? 'Connect over Hotspot' : 'Connect',",
+      "new": "title: kind === 'station' ? '用家用 Wi-Fi 連線' : kind === 'hotspot' ? '用電腦熱點連線' : '連線',"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/SetupFlow.tsx",
+      "old": "<ListGroup label=\"In Settings › Personal Hotspot\">",
+      "new": "<ListGroup label=\"在 Windows 行動熱點設定裡\">"
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/SetupFlow.tsx",
+      "old": "label=\"Hotspot name\"",
+      "new": "label=\"熱點名稱\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/SetupFlow.tsx",
+      "old": "placeholder=\"iPhone\"",
+      "new": "placeholder=\"電腦熱點名稱\""
+    },
+    {
+      "file": "Apps/Mobile/src/features/pairing/SetupFlow.tsx",
+      "old": "label=\"Hotspot password\"",
+      "new": "label=\"熱點密碼\""
+    },
+    {
+      "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
+      "old": "pub fn join_camera_wifi(ssid: &str, password: &str) -> Result<(), String> {\n    use pm_controller::platform::background_command;",
+      "new": "pub fn join_camera_wifi(ssid: &str, password: &str) -> Result<(), String> {\n    // Pocket Studio TW station-first: this PC never joins the camera's own\n    // Wi-Fi. The camera joins the operator's network instead (station_join).\n    let _ = (ssid, password);\n    return Err(\"Pocket Studio TW 不會讓電腦加入相機的 Wi-Fi。請改用家用 Wi-Fi 或電腦熱點，讓相機連進來。\".into());\n    #[allow(unreachable_code)]\n    use pm_controller::platform::background_command;"
+    },
+    {
+      "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
+      "old": "pub fn join_saved_camera_wifi(ssid: &str) -> Result<(), String> {\n    use pm_controller::platform::background_command;",
+      "new": "pub fn join_saved_camera_wifi(ssid: &str) -> Result<(), String> {\n    // Pocket Studio TW station-first: see join_camera_wifi.\n    let _ = ssid;\n    return Err(\"Pocket Studio TW 不會讓電腦加入相機的 Wi-Fi。請改用家用 Wi-Fi 或電腦熱點，讓相機連進來。\".into());\n    #[allow(unreachable_code)]\n    use pm_controller::platform::background_command;"
+    }
+  ]
+}

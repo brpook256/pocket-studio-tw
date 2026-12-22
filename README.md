@@ -2,19 +2,19 @@
 
 Windows 電腦直接無線連 DJI Osmo Pocket 3，不靠手機：即時監看、相機控制、相簿瀏覽與下載。繁體中文介面，一鍵連線。
 
-目前狀態：開發中。這個 repo 只放建置 workflow 與我們的新增模組骨架；GitHub Actions 在 Windows runner 上 clone 上游專案、套用 patch、建置出可攜 ZIP，不需要在你的電腦安裝任何開發工具。
+目前狀態：開發中，連線方式為 station-first——相機連上家用 Wi-Fi 或這台電腦開的熱點，電腦在同一個網路自動找到相機；電腦不會加入相機自己的 Wi-Fi。這個 repo 只放建置 workflow 與我們的新增模組骨架；GitHub Actions 在 Windows runner 上 clone 上游專案、套用 patch、建置出可攜 ZIP，不需要在你的電腦安裝任何開發工具。
 
 ## 使用方式（建置完成後）
 
 1. 到本 repo 的 Actions 頁面，下載最新一次成功建置的 artifact `pocket-studio-tw-windows-portable`。
 2. 解壓縮 ZIP，雙擊 `pocket-monitor.exe`。
-3. 第一次使用在相機螢幕按配對確認，之後按「連線」一鍵連上。
+3. 第一次使用先選連線方式——家用 Wi-Fi 或電腦熱點（相機連進來），在相機螢幕按配對確認；之後按「連線」一鍵自動找到相機。
 4. 程式未經數位簽章，Windows SmartScreen 可能跳警告，點「其他資訊 → 仍要執行」。
 5. 需要 Microsoft Edge WebView2 Runtime（Windows 11 內建）。
 
 ## 上游與授權
 
-- 監看／控制核心：[Pocket Monitor](https://github.com/fav-devs/Pocket-Monitor)（Apache License 2.0），建置時 clone 固定 commit 並保留其 LICENSE／NOTICE／THIRD-PARTY-NOTICES。我們對上游的修改僅限建置腳本的路徑搜尋（見 `scripts/patch-upstream.ps1`），並在此標示。
+- 監看／控制核心：[Pocket Monitor](https://github.com/fav-devs/Pocket-Monitor)（Apache License 2.0），建置時 clone 固定 commit 並保留其 LICENSE／NOTICE／THIRD-PARTY-NOTICES。我們對上游的修改（見 `scripts/patch-upstream.ps1` 與 `overlay/pocket-studio/ui/replacements.json`，在此標示）：建置腳本的 MSVC 路徑搜尋放寬；前端首頁加入一鍵連線卡（`OneClickHero.tsx`，自製），只連已儲存的 station／熱點相機；首次設定只提供家用 Wi-Fi 與電腦熱點兩種 station 連法；桌面後端連上相機 SoftAP 的兩個入口改為直接拒絕，電腦不會加入相機自己的 Wi-Fi；首頁／連線／側邊欄／相簿介面文字改為繁體中文；品牌名稱改為 Pocket Studio TW；相簿頁加上「相簿下載即將推出」提示。監看畫面版面沿用上游既有的 Mimo 式設計。
 - 媒體下載協定參考：[Osmosis](https://github.com/KonradIT/osmosis)（MIT License），只借協定理解，不複製其程式碼。
 - FFmpeg：BtbN 的 LGPL shared build（不含 GPL／nonfree 元件），授權檔隨 ZIP 附上。
 - 本專案與 SZ DJI Technology Co., Ltd. 無關，未獲其背書。「DJI」「Osmo」「Mimo」為其商標，僅作識別用途。介面圖示與配色為自製，不使用 DJI 素材。
@@ -22,5 +22,6 @@ Windows 電腦直接無線連 DJI Osmo Pocket 3，不靠手機：即時監看、
 ## Repo 結構
 
 - `.github/workflows/build.yml` — Windows 可攜 ZIP 建置流程
-- `scripts/patch-upstream.ps1` — 對上游建置腳本的最小 patch
-- `overlay/pocket-studio/` — 我們的新增模組骨架（階段 1 診斷、一鍵連線、Mimo 式 UI 規劃、相簿下載），隨 artifact 一起交付
+- `scripts/patch-upstream.ps1` — 對上游的 patch：MSVC 路徑搜尋＋階段 2 UI 增量（錨點逐字比對、冪等、換行不敏感）
+- `scripts/simulate_patch.py` — 本機模擬套用 UI patch 並驗證錨點／冪等／CRLF
+- `overlay/pocket-studio/` — 新增模組：`diag_core.py`（階段 1 診斷核心）、`ui/OneClickHero.tsx` 與 `ui/replacements.json`（一鍵連線＋繁中 UI），隨 artifact 一起交付
