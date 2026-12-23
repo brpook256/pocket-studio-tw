@@ -5835,8 +5835,8 @@
   },
   {
    "file": "Apps/Mobile/src/features/assists/AssistIcon.tsx",
-   "old": "  AUDIO: 'Audio',\n  GUIDES: 'Guides',",
-   "new": "  AUDIO: '音量',\n  GUIDES: 'Guides',"
+   "old": "  EV: 'EV',\n  AUDIO: 'Audio',",
+   "new": "  EV: 'EV',\n  AUDIO: '音量',"
   },
   {
    "file": "Apps/Mobile/src/features/assists/AssistMenus.tsx",
@@ -6057,6 +6057,91 @@
    "file": "Apps/Desktop/crates/pm-desktop/src/picture.rs",
    "old": "            let picture = shown.picture();\n            match render.renderer.present(&picture, render.feed.grade) {",
    "new": "            let picture = shown.picture();\n            // Pocket Studio TW: Presented::Rebuilt means \"swapchain\n            // changed, call again with the same picture\". On older\n            // Windows/Intel GPUs after album navigation it can repeat\n            // forever, leaving a transparent monitor while decoding\n            // continues (pace shown 0). Retry immediately, and if it\n            // persists force a surface resize to reattach.\n            let mut present_result = render.renderer.present(&picture, render.feed.grade);\n            let mut rebuilt_retries = 0;\n            while matches!(present_result, Ok(Presented::Rebuilt)) && rebuilt_retries < 4 {\n                rebuilt_retries += 1;\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            if matches!(present_result, Ok(Presented::Rebuilt)) {\n                diagnostic(format_args!(\n                    \"surface rebuilt repeatedly ({}x{}); forcing resize reattach\",\n                    render.surface.0, render.surface.1\n                ));\n                render.renderer.resize(render.surface.0.max(1), render.surface.1.max(1));\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            match present_result {"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "export const GIMBAL_MODE_LABEL: Record<GimbalMode, string> = {\n  follow: 'Follow',\n  'tilt-locked': 'Tilt Locked',\n  fpv: 'FPV',\n  spin: 'Spin',\n  locked: 'Locked',\n};",
+   "new": "export const GIMBAL_MODE_LABEL: Record<GimbalMode, string> = {\n  follow: '跟隨',\n  'tilt-locked': '俯仰鎖定',\n  fpv: 'FPV',\n  spin: '旋轉',\n  locked: '鎖定',\n};"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "        Pan {angleLabel(g.yaw)} · Tilt {angleLabel(g.pitch)}",
+   "new": "        水平 {angleLabel(g.yaw)} · 俯仰 {angleLabel(g.pitch)}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "title=\"Motion Control\"",
+   "new": "title=\"運鏡控制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "`${setCount} point${setCount === 1 ? '' : 's'}`",
+   "new": "`${setCount} 個點`"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/DesktopGestureRows.tsx",
+   "old": "<PanelHeading>Gestures</PanelHeading>",
+   "new": "<PanelHeading>手勢</PanelHeading>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/DesktopGestureRows.tsx",
+   "old": "<PanelRow title=\"Gestures\">\n        <PanelSwitch label=\"Gestures (J)\"",
+   "new": "<PanelRow title=\"手勢控制\">\n        <PanelSwitch label=\"手勢控制 (J)\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/DesktopGestureRows.tsx",
+   "old": "<PanelRow title=\"Hand view\">\n        <PanelSwitch label=\"Hand view (Y)\"",
+   "new": "<PanelRow title=\"手部畫面\">\n        <PanelSwitch label=\"手部畫面 (Y)\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/DesktopGestureRows.tsx",
+   "old": "title=\"Gesture settings\"",
+   "new": "title=\"手勢設定\""
+  },
+  {
+   "file": "Apps/Mobile/src/camera/desktop/gestures.ts",
+   "old": "return source === 'webcam' ? 'Webcam' : source === 'frontCamera' ? 'Front camera' : 'Camera picture';",
+   "new": "return source === 'webcam' ? '網路攝影機' : source === 'frontCamera' ? '前鏡頭' : '相機畫面';"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "title=\"All settings\"",
+   "new": "title=\"全部設定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistBar.tsx",
+   "old": "{ title: 'Picture', tools: ['LUT', 'PEAK', 'FALSE', 'ZEBRA', 'DE-SQ', 'MIRROR'] }",
+   "new": "{ title: '畫面', tools: ['LUT', 'PEAK', 'FALSE', 'ZEBRA', 'DE-SQ', 'MIRROR'] }"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistBar.tsx",
+   "old": "{ title: 'Scopes & meters', tools: ['WAVE', 'PARADE', 'HISTO', 'VECTOR', 'LIGHTS', 'ND', 'EV', 'AUDIO'] }",
+   "new": "{ title: '示波器與量表', tools: ['WAVE', 'PARADE', 'HISTO', 'VECTOR', 'LIGHTS', 'ND', 'EV', 'AUDIO'] }"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistBar.tsx",
+   "old": "{ title: 'Framing', tools: ['GUIDES', 'GRID', 'CROSS', 'LEVEL'] }",
+   "new": "{ title: '構圖', tools: ['GUIDES', 'GRID', 'CROSS', 'LEVEL'] }"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistIcon.tsx",
+   "old": "  PEAK: 'Peak',\n  FALSE: 'False',\n  ZEBRA: 'Zebra',\n  WAVE: 'Wave',\n  PARADE: 'Parade',\n  HISTO: 'Histo',\n  VECTOR: 'Vector',\n  LIGHTS: 'Lights',",
+   "new": "  PEAK: '峰值',\n  FALSE: '假色',\n  ZEBRA: '斑紋',\n  WAVE: '波形',\n  PARADE: 'RGB 波形',\n  HISTO: '直方圖',\n  VECTOR: '向量',\n  LIGHTS: '曝光燈號',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistIcon.tsx",
+   "old": "  GUIDES: 'Guides',\n  GRID: 'Grid',\n  CROSS: 'Cross',\n  LEVEL: 'Level',\n  'DE-SQ': 'De-sq',\n  MIRROR: 'Mirror',",
+   "new": "  GUIDES: '輔助線',\n  GRID: '格線',\n  CROSS: '十字線',\n  LEVEL: '水平儀',\n  'DE-SQ': '還原變形',\n  MIRROR: '鏡像',"
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "  PEAK: 'Peaking',\n  FALSE: 'False Color',\n  ZEBRA: 'Zebra',\n  WAVE: 'Waveform',\n  PARADE: 'RGB Parade',\n  HISTO: 'Histogram',\n  VECTOR: 'Vectorscope',\n  LIGHTS: 'Traffic Lights',\n  ND: 'ND Suggestion',\n  EV: 'EV Meter',",
+   "new": "  PEAK: '峰值對焦',\n  FALSE: '假色',\n  ZEBRA: '斑紋',\n  WAVE: '波形圖',\n  PARADE: 'RGB 波形圖',\n  HISTO: '直方圖',\n  VECTOR: '向量圖',\n  LIGHTS: '曝光燈號',\n  ND: 'ND 建議',\n  EV: 'EV 量表',"
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "  GUIDES: 'Guides',\n  GRID: 'Grid',\n  CROSS: 'Crosshair',\n  LEVEL: 'Level',\n  'DE-SQ': 'Anamorphic Desqueeze',\n  MIRROR: 'Mirror',",
+   "new": "  GUIDES: '輔助線',\n  GRID: '格線',\n  CROSS: '十字線',\n  LEVEL: '水平儀',\n  'DE-SQ': '還原變形',\n  MIRROR: '鏡像',"
   }
  ]
 }
