@@ -2077,7 +2077,72 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
    "old": "            if produced > 0 {\n                has_picture = true;\n            }",
-   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture\n                && units_without_picture >= 90\n                && idr_requests < 6\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(5))\n            {\n                // ~3 s of access units and still no picture: almost\n                // certainly no IDR has arrived (see the state comment\n                // above). Ask the camera for a fresh GOP.\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
+   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture\n                && units_without_picture >= 360\n                && idr_requests < 3\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(10))\n            {\n                // ~12 s of access units and still no picture. The session's\n                // first-picture format poke (encoder kick) runs first;\n                // this enable resend is only the later fallback, since\n                // enable spam resets the GOP clock (Pocket Studio TW).\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/health.rs",
+   "old": "    pub fn saw_picture(&self) -> bool {\n        self.saw_picture\n    }\n\n    /// Drops the per-attempt history a rebuild invalidates, keeping what a session knows",
+   "new": "    pub fn saw_picture(&self) -> bool {\n        self.saw_picture\n    }\n\n    /// A picture actually decoded and reached the screen. Distinct from\n    /// `saw_picture`, which any arriving video packet sets — including the\n    /// undecodable P-frames of a mid-GOP join with no IDR (Pocket Studio TW:\n    /// gating first-picture recovery on `saw_picture` meant it never ran\n    /// while P-frames flowed).\n    pub fn has_decoded_frame(&self) -> bool {\n        self.last_decoded_frame.is_some()\n    }\n\n    /// Drops the per-attempt history a rebuild invalidates, keeping what a session knows"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "    /// A Pocket 3 format poke is one shot per connection, never while recording.\n    first_picture_format_poked: bool,",
+   "new": "    /// Pocket 3 format pokes this connection (bounded, never while recording).\n    first_picture_format_pokes: u32,"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "            first_picture_format_poked: false,",
+   "new": "            first_picture_format_pokes: 0,"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "        if self.model_id != Some(0x20)\n            || self.health.saw_picture()\n            || self.status.status().is_recording\n        {\n            return Ok(false);\n        }",
+   "new": "        // Pocket Studio TW: gate on a *decoded* picture, like the phone\n        // ladder's hasPresentedPicture. Upstream gated on saw_picture,\n        // which any video packet sets, so in station mode — where the\n        // camera streams SPS/PPS + P slices with no IDR — the encoder\n        // kick below could never fire and no picture ever appeared.\n        if self.model_id != Some(0x20)\n            || self.health.has_decoded_frame()\n            || self.status.status().is_recording\n        {\n            return Ok(false);\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "            self.format_enable_at = None;\n            self.send_direct(Command::LiveViewEnable)?;\n            self.health.note_enable(now);",
+   "new": "            self.format_enable_at = None;\n            // Mimo's captured live-start: 0x02/0x68 [08] prepare\n            // immediately before 0x09/0xa8 (Pocket Studio TW).\n            self.send_direct(Command::TapFocusHint)?;\n            self.send_direct(Command::LiveViewEnable)?;\n            self.health.note_enable(now);"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "        if self.first_picture_format_poked {\n            return Ok(false);\n        }\n        let Some(enabled_at) = self.last_live_enable else {\n            return Ok(false);\n        };\n        let since_enable = now - enabled_at;",
+   "new": "        if self.first_picture_format_pokes >= 2 {\n            return Ok(false);\n        }\n        let Some(enabled_at) = self.last_live_enable else {\n            return Ok(false);\n        };\n        let since_enable = now - enabled_at;"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "        if since_enable < FIRST_PICTURE_POKE_AFTER\n            || (!known && since_enable < FIRST_PICTURE_UNKNOWN_FORMAT_GRACE)\n        {\n            return Ok(false);\n        }",
+   "new": "        // Phone ladder timing: with video already flowing (mid-GOP join),\n        // give the enable 5 s to produce an IDR before kicking the\n        // encoder; with no video at all, kick after the shorter wait. A\n        // second poke waits longer still (Pocket Studio TW).\n        let poke_after = if self.first_picture_format_pokes > 0 {\n            10.0\n        } else if self.health.saw_picture() {\n            5.0\n        } else {\n            FIRST_PICTURE_POKE_AFTER\n        };\n        if since_enable < poke_after\n            || (!known && since_enable < FIRST_PICTURE_UNKNOWN_FORMAT_GRACE)\n        {\n            return Ok(false);\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "        self.first_picture_format_poked = true;\n        self.format_restore = Some((original, now + FIRST_PICTURE_FORMAT_SETTLE));",
+   "new": "        self.first_picture_format_pokes += 1;\n        self.format_restore = Some((original, now + FIRST_PICTURE_FORMAT_SETTLE));"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "            Outgoing::EnableLiveView => {\n                let now = self.now();\n                self.health.note_enable(now);\n                self.last_live_enable = Some(now);\n                self.command_datagram(Command::LiveViewEnable)?\n            }",
+   "new": "            Outgoing::EnableLiveView => {\n                // Pocket Studio TW: Mimo sends 0x02/0x68 [08]\n                // (liveViewPrepare) immediately before the first\n                // 0x09/0xa8; desktop never did. Same bytes as the\n                // tap-focus hint command.\n                if self.probe_only {\n                    // Identity probe: no prepare, no enable, no GOP.\n                    return Ok(());\n                }\n                let prepare = self.command_datagram(Command::TapFocusHint)?;\n                self.socket.send(&prepare)?;\n                let now = self.now();\n                self.health.note_enable(now);\n                self.last_live_enable = Some(now);\n                self.command_datagram(Command::LiveViewEnable)?\n            }"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "    first_picture_format_pokes: u32,\n    format_restore: Option<((u8, u8), f64)>,",
+   "new": "    first_picture_format_pokes: u32,\n    /// Identity-probe session: never enable live view (Pocket Studio TW).\n    probe_only: bool,\n    format_restore: Option<((u8, u8), f64)>,"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "            first_picture_format_pokes: 0,\n            format_restore: None,",
+   "new": "            first_picture_format_pokes: 0,\n            probe_only: false,\n            format_restore: None,"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "    /// Tells the status decoder which body this is, so it reads the model-specific\n    /// encodings — colour modes differ between a Pocket 4, a Pocket 3 and a Nano.\n    pub fn set_model(&mut self, model_id: i32) {",
+   "new": "    /// Marks a throwaway identity probe: it must not enable live view.\n    /// There is no live-stop, so a probe that enables starts the encoder\n    /// GOP and the real session then joins mid-GOP with P-frames only\n    /// (Pocket Studio TW; mobile probes are handshake-only).\n    pub fn set_probe_only(&mut self) {\n        self.probe_only = true;\n    }\n\n    /// Tells the status decoder which body this is (model-specific encodings).\n    pub fn set_model(&mut self, model_id: i32) {"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/lan.rs",
+   "old": "    let mut session = CameraSession::connect_to(address, session_id, base_seq).ok()?;\n    let deadline = Instant::now() + timeout;",
+   "new": "    let mut session = CameraSession::connect_to(address, session_id, base_seq).ok()?;\n    session.set_probe_only();\n    let deadline = Instant::now() + timeout;"
   }
  ]
 }
