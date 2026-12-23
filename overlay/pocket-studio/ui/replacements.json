@@ -5789,8 +5789,8 @@
   },
   {
    "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
-   "old": "                    \"the camera could not start ({}) — register opc_vcam_win.dll once with `regsvr32` as administrator, on Windows 11 22H2 or later\",",
-   "new": "                    \"虛擬相機無法啟動（{}）。此功能需要 Windows 11 22H2 以上；監看與相機控制不受影響\","
+   "old": "            Err(error) => {\n                stop_server(&shared, server);\n                return Err(Error::Frame(format!(\n                    \"the camera could not start ({}) — register opc_vcam_win.dll once with `regsvr32` as administrator, on Windows 11 22H2 or later\",\n                    error.message()\n                )));\n            }",
+   "new": "            Err(error) => {\n                stop_server(&shared, server);\n                return Err(error);\n            }"
   },
   {
    "file": "Apps/Desktop/crates/opc-vcam/src/install.rs",
