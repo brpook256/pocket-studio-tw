@@ -117,7 +117,7 @@ def main() -> None:
         assert "Pocket Studio TW" in brand
         # Increment 2: discovery, Wi-Fi picker, picture host, zh-TW depth.
         station = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
-        for needle in ("arp_candidates", "probe_identities", "nearby_networks",
+        for needle in ("arp_candidates", "probe_identities", "wifi_picker_data",
                        "networks_from_netsh", "相機已連上 Wi-Fi"):
             assert needle in station, f"station.rs missing {needle}"
         lan = (root / "Apps/Desktop/crates/opc-camera/src/lan.rs").read_text(encoding="utf-8")
