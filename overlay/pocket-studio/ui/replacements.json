@@ -2077,7 +2077,7 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
    "old": "            if produced > 0 {\n                has_picture = true;\n            }",
-   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture\n                && units_without_picture >= 360\n                && idr_requests < 3\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(10))\n            {\n                // ~12 s of access units and still no picture. The session's\n                // first-picture format poke (encoder kick) runs first;\n                // this enable resend is only the later fallback, since\n                // enable spam resets the GOP clock (Pocket Studio TW).\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
+   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture && units_without_picture == 240 {\n                // Real-device evidence 2026-12-23: rotating the Pocket 3\n                // screen to landscape cut a new GOP and the picture\n                // appeared at once. If the encoder kick has not landed\n                // by ~8 s, ask the operator to do exactly that.\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units; prompting operator to rotate camera screen to landscape\",\n                    live.units_seen()\n                ));\n                set_phase(\n                    snapshot,\n                    \"live-start\",\n                    Some(\"若畫面未出現，請將 Pocket 3 螢幕轉為橫屏\".into()),\n                );\n            } else if !has_picture\n                && units_without_picture >= 360\n                && idr_requests < 3\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(10))\n            {\n                // ~12 s of access units and still no picture. The session's\n                // first-picture format poke (encoder kick) runs first;\n                // this enable resend is only the later fallback, since\n                // enable spam resets the GOP clock (Pocket Studio TW).\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
   },
   {
    "file": "Apps/Desktop/crates/opc-camera/src/health.rs",
@@ -2143,6 +2143,56 @@
    "file": "Apps/Desktop/crates/opc-camera/src/lan.rs",
    "old": "    let mut session = CameraSession::connect_to(address, session_id, base_seq).ok()?;\n    let deadline = Instant::now() + timeout;",
    "new": "    let mut session = CameraSession::connect_to(address, session_id, base_seq).ok()?;\n    session.set_probe_only();\n    let deadline = Instant::now() + timeout;"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "  const title = live || busy ? (name ?? 'Camera') : 'No camera';",
+   "new": "  const title = live || busy ? (name ?? '相機') : '尚無相機';"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "      accessibilityHint={live ? 'Opens the monitor' : 'Opens Cameras'}",
+   "new": "      accessibilityHint={live ? '開啟監看' : '開啟相機清單'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "    sidebar: {\n      width: SIDEBAR_WIDTH,\n      backgroundColor: colors.panel,",
+   "new": "    sidebar: {\n      width: SIDEBAR_WIDTH,\n      // Pocket Studio TW: light sidebar with dark text; the glass/mica\n      // material made it dark-on-dark and unreadable on Windows.\n      backgroundColor: '#F5F5F7',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "    sidebarClear: { backgroundColor: 'transparent' },",
+   "new": "    sidebarClear: { backgroundColor: '#F5F5F7' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "    brandName: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.2, color: colors.foreground },",
+   "new": "    brandName: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.2, color: '#1A1A1A' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "    itemHover: { backgroundColor: colors.surfaceStrong },\n    itemOn: { backgroundColor: colors.ink },",
+   "new": "    itemHover: { backgroundColor: '#E8E8ED' },\n    itemOn: { backgroundColor: '#DCDCE2' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "    itemLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.foreground },\n    itemLabelOn: { fontFamily: fonts.semibold, color: colors.inkForeground },\n    itemLabelGlass: { color: colors.foreground },",
+   "new": "    itemLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: '#1A1A1A' },\n    itemLabelOn: { fontFamily: fonts.semibold, color: '#1A1A1A' },\n    itemLabelGlass: { color: '#1A1A1A' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "      borderColor: colors.border,\n      backgroundColor: colors.background,\n    },\n    statusGlass: { borderWidth: 0, backgroundColor: 'transparent' },",
+   "new": "      borderColor: '#D8D8DE',\n      backgroundColor: '#FFFFFF',\n    },\n    statusGlass: { borderWidth: 0, backgroundColor: '#FFFFFF' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "    statusTitle: { fontFamily: fonts.semibold, fontSize: 13, color: colors.foreground },\n    statusMeta: { fontFamily: fonts.regular, fontSize: 12, color: colors.mutedForeground },",
+   "new": "    statusTitle: { fontFamily: fonts.semibold, fontSize: 13, color: '#1A1A1A' },\n    statusMeta: { fontFamily: fonts.regular, fontSize: 12, color: '#55555C' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
+   "old": "  const tint = selected && !glassOn ? colors.inkForeground : colors.foreground;",
+   "new": "  const tint = '#1A1A1A'; // Pocket Studio TW light sidebar"
   }
  ]
 }
