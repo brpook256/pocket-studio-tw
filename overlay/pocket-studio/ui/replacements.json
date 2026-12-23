@@ -2072,7 +2072,7 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
    "old": "            if produced > 0 {\n                has_picture = true;\n            }",
-   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture && units_without_picture == 240 {\n                // Real-device evidence 2026-12-23: rotating the Pocket 3\n                // screen to landscape cut a new GOP and the picture\n                // appeared at once. If the encoder kick has not landed\n                // by ~8 s, ask the operator to do exactly that.\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units; prompting operator to rotate camera screen to landscape\",\n                    live.units_seen()\n                ));\n                set_phase(\n                    snapshot,\n                    \"live-start\",\n                    Some(\"若畫面未出現，請將 Pocket 3 螢幕轉為橫屏\".into()),\n                );\n            } else if !has_picture\n                && units_without_picture >= 360\n                && idr_requests < 3\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(10))\n            {\n                // ~12 s of access units and still no picture. The session's\n                // first-picture format poke (encoder kick) runs first;\n                // this enable resend is only the later fallback, since\n                // enable spam resets the GOP clock (Pocket Studio TW).\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
+   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                if !first_picture_logged {\n                    first_picture_logged = true;\n                    diagnostic(format_args!(\n                        \"first decoded picture after {} access units, {:.1} s since first access unit\",\n                        live.units_seen(),\n                        first_unit_at.map_or(0.0, |at| at.elapsed().as_secs_f64())\n                    ));\n                }\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture && units_without_picture == 600 {\n                // Real-device evidence 2026-12-23: rotating the Pocket 3\n                // screen to landscape cut a new GOP and the picture\n                // appeared at once. Pocket Studio TW: only ask after the\n                // early poke and enable fallback have had their chance\n                // (~20 s), never before the poke.\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units; prompting operator to rotate camera screen to landscape\",\n                    live.units_seen()\n                ));\n                set_phase(\n                    snapshot,\n                    \"live-start\",\n                    Some(\"若畫面未出現，請將 Pocket 3 螢幕轉為橫屏\".into()),\n                );\n            } else if !has_picture\n                && units_without_picture >= 360\n                && idr_requests < 3\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(10))\n            {\n                // ~12 s of access units and still no picture. The session's\n                // first-picture format poke (encoder kick) runs first;\n                // this enable resend is only the later fallback, since\n                // enable spam resets the GOP clock (Pocket Studio TW).\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
   },
   {
    "file": "Apps/Desktop/crates/opc-camera/src/health.rs",
@@ -2107,7 +2107,7 @@
   {
    "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
    "old": "        if since_enable < FIRST_PICTURE_POKE_AFTER\n            || (!known && since_enable < FIRST_PICTURE_UNKNOWN_FORMAT_GRACE)\n        {\n            return Ok(false);\n        }",
-   "new": "        // Phone ladder timing: with video already flowing (mid-GOP join),\n        // give the enable 5 s to produce an IDR before kicking the\n        // encoder; with no video at all, kick after the shorter wait. A\n        // second poke waits longer still (Pocket Studio TW).\n        let poke_after = if self.first_picture_format_pokes > 0 {\n            10.0\n        } else if self.health.saw_picture() {\n            5.0\n        } else {\n            FIRST_PICTURE_POKE_AFTER\n        };\n        if since_enable < poke_after\n            || (!known && since_enable < FIRST_PICTURE_UNKNOWN_FORMAT_GRACE)\n        {\n            return Ok(false);\n        }"
+   "new": "        // Phone ladder timing: with video already flowing (mid-GOP join),\n        // give the enable 5 s to produce an IDR before kicking the\n        // encoder; with no video at all, kick after the shorter wait. A\n        // second poke waits longer still (Pocket Studio TW).\n        // Pocket Studio TW: Run #15 log — poke fired only after ~8 s\n        // (unknown-format grace), keyframe at AU #331. Poke at ~2 s so\n        // the first picture lands well under 5 s.\n        let poke_after = if self.first_picture_format_pokes > 0 {\n            6.0\n        } else if self.health.saw_picture() {\n            2.0\n        } else {\n            FIRST_PICTURE_POKE_AFTER\n        };\n        if since_enable < poke_after\n            || (!known && since_enable < FIRST_PICTURE_UNKNOWN_FORMAT_GRACE)\n        {\n            return Ok(false);\n        }"
   },
   {
    "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
@@ -2578,6 +2578,3198 @@
    "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
    "old": "\"The camera could not join your Wi-Fi. Check the name and password, and that the network is in range and 2.4 GHz is on.\"",
    "new": "\"相機無法加入你的 Wi-Fi。請確認名稱與密碼正確、訊號足夠，且 2.4 GHz 已開啟。\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"Email address\"",
+   "new": "\"電子郵件地址\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"Include technical details\"",
+   "new": "\"包含技術細節\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"Reply email (optional)\"",
+   "new": "\"回覆電子郵件（選填）\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": ">Reply email (optional)<",
+   "new": ">回覆電子郵件（選填）<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "'Reply email: (none)'",
+   "new": "'回覆電子郵件：（無）'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"Report a problem\"",
+   "new": "\"回報問題\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "'Report a problem'",
+   "new": "'回報問題'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"Review technical details\"",
+   "new": "\"檢視技術細節\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": ">Review technical details<",
+   "new": ">檢視技術細節<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"Share report\"",
+   "new": "\"分享回報\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"What happened?\"",
+   "new": "\"發生什麼事？\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "'What happened?'",
+   "new": "'發生什麼事？'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": ">What happened?<",
+   "new": ">發生什麼事？<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/ProblemReportSheet.tsx",
+   "old": "\"What were you doing, and what went wrong?\"",
+   "new": "\"你當時在做什麼，出了什麼問題？\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/LinkHealthScale.tsx",
+   "old": "'No link'",
+   "new": "'無連線'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/LinkHealthScale.tsx",
+   "old": "'Poor'",
+   "new": "'差'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/LinkHealthScale.tsx",
+   "old": "'Stable'",
+   "new": "'穩定'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/LinkHealthScale.tsx",
+   "old": ">Stable 80+<",
+   "new": ">穩定 80+<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/LinkHealthScale.tsx",
+   "old": "'Watch'",
+   "new": "'觀看'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/ui.tsx",
+   "old": "'Decrease'",
+   "new": "'減少'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/components/ui.tsx",
+   "old": "'Increase'",
+   "new": "'增加'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+   "old": "\"Gestures\"",
+   "new": "\"手勢\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+   "old": "'Hide'",
+   "new": "'隱藏'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+   "old": "\"None\"",
+   "new": "\"無\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+   "old": "'None'",
+   "new": "'無'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+   "old": "'Off'",
+   "new": "'關閉'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+   "old": "\"Write\"",
+   "new": "\"寫入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Auto face track\"",
+   "new": "\"自動臉部追蹤\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Double clap\"",
+   "new": "\"拍手兩次\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "'Face tracking reads the camera picture.'",
+   "new": "'臉部追蹤會讀取相機畫面。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Gesture guide\"",
+   "new": "\"手勢指南\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Gesture source\"",
+   "new": "\"手勢來源\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Gestures\"",
+   "new": "\"手勢\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Hand control\"",
+   "new": "\"手勢控制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "'Hand control and face tracking read the camera picture.'",
+   "new": "'手勢控制與臉部追蹤會讀取相機畫面。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Hands\"",
+   "new": "\"手部\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "'Left'",
+   "new": "'左'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "'Microphone off'",
+   "new": "'麥克風關閉'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "'Recentre'",
+   "new": "'回中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Reset\"",
+   "new": "\"重設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Reset gestures to defaults\"",
+   "new": "\"將手勢重設為預設值\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "'Right'",
+   "new": "'右'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Source\"",
+   "new": "\"來源\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/desktop/GestureSettings.tsx",
+   "old": "\"Stick hand\"",
+   "new": "\"搖桿手\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"App Version\"",
+   "new": "\"應用程式版本\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"App information\"",
+   "new": "\"應用程式資訊\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "'Dark'",
+   "new": "'深色'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Independence\"",
+   "new": "\"獨立性\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"License\"",
+   "new": "\"授權\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Licenses\"",
+   "new": "\"授權\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "'Light'",
+   "new": "'淺色'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "'Open'",
+   "new": "'開啟'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "'Open Source Code?'",
+   "new": "'開啟原始碼？'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Privacy\"",
+   "new": "\"隱私\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Project & legal\"",
+   "new": "\"專案與法律\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Protocol\"",
+   "new": "\"協定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Source Code\"",
+   "new": "\"原始碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Terms\"",
+   "new": "\"條款\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/AboutSection.tsx",
+   "old": "\"Theme\"",
+   "new": "\"主題\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ConnectionSection.tsx",
+   "old": "'Connected'",
+   "new": "'已連線'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ConnectionSection.tsx",
+   "old": "\"None\"",
+   "new": "\"無\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ConnectionSection.tsx",
+   "old": "\"Saved\"",
+   "new": "\"已儲存\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ConnectionSection.tsx",
+   "old": "\"Signal\"",
+   "new": "\"訊號\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Camera exposure\"",
+   "new": "\"相機曝光\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Choose look\"",
+   "new": "\"選擇風格\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"EV meter\"",
+   "new": "\"EV 表\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Enabled\"",
+   "new": "\"已啟用\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Exposure\"",
+   "new": "\"曝光\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Exposure mode\"",
+   "new": "\"曝光模式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Look\"",
+   "new": "\"風格\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "'Manual'",
+   "new": "'手動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Not connected\"",
+   "new": "\"未連線\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Shutter\"",
+   "new": "\"快門\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"Shutter as angle\"",
+   "new": "\"快門角度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/ExposureSection.tsx",
+   "old": "\"White balance\"",
+   "new": "\"白平衡\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"A to B leg\"",
+   "new": "\"A 到 B 段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Auto-Rotate Feed\"",
+   "new": "\"自動旋轉畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"B to C leg\"",
+   "new": "\"B 到 C 段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Button map\"",
+   "new": "\"按鍵對應\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Controller\"",
+   "new": "\"控制器\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Dead zone\"",
+   "new": "\"死區\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Direction lock\"",
+   "new": "\"方向鎖定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Fine'",
+   "new": "'精細'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Game controller\"",
+   "new": "\"遊戲控制器\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Gamepad\"",
+   "new": "\"遊戲手把\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Gimbal\"",
+   "new": "\"雲台\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Gimbal joystick\"",
+   "new": "\"雲台搖桿\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Head tracking\"",
+   "new": "\"頭部追蹤\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Head tracking (beta)\"",
+   "new": "\"頭部追蹤（測試版）\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Input & orientation\"",
+   "new": "\"輸入與方向\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Invert pan\"",
+   "new": "\"左右反轉\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Invert tilt\"",
+   "new": "\"上下反轉\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Joystick sensitivity\"",
+   "new": "\"搖桿靈敏度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Joystick size\"",
+   "new": "\"搖桿大小\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Large'",
+   "new": "'大'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Left'",
+   "new": "'左'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Linear'",
+   "new": "'線性'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Medium'",
+   "new": "'中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Not connected'",
+   "new": "'未連線'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Not on web'",
+   "new": "'網頁版不支援'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"On-screen joystick\"",
+   "new": "\"螢幕搖桿\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Picture-relative stick\"",
+   "new": "\"依畫面方向的搖桿\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Programmed moves\"",
+   "new": "\"預設運鏡\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Remote shutter\"",
+   "new": "\"遠端快門\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Reset\"",
+   "new": "\"重設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Reset gimbal\"",
+   "new": "\"重設雲台\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Reset on-screen joystick\"",
+   "new": "\"重設螢幕搖桿\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Response curve\"",
+   "new": "\"反應曲線\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Right'",
+   "new": "'右'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Size\"",
+   "new": "\"大小\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Small'",
+   "new": "'小'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "\"Smoothness\"",
+   "new": "\"平滑度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/MotionSections.tsx",
+   "old": "'Standard'",
+   "new": "'標準'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Chrome opacity\"",
+   "new": "\"介面不透明度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"DISP 1 readouts\"",
+   "new": "\"DISP 1 顯示資訊\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Double-tap to level\"",
+   "new": "\"點兩下回正\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"EV meter\"",
+   "new": "\"EV 表\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "'Fill'",
+   "new": "'填滿'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "'Fit'",
+   "new": "'符合'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Glass\"",
+   "new": "\"玻璃效果\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"HDR display\"",
+   "new": "\"HDR 顯示\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Haptics\"",
+   "new": "\"觸覺回饋\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Hide chrome\"",
+   "new": "\"隱藏介面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Hold to track\"",
+   "new": "\"按住追蹤\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Keep screen awake\"",
+   "new": "\"保持螢幕開啟\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Link stats\"",
+   "new": "\"連線數據\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Panel\"",
+   "new": "\"面板\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Picture\"",
+   "new": "\"畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Picture fit\"",
+   "new": "\"畫面符合方式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Picture gestures\"",
+   "new": "\"畫面手勢\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Record confirmation\"",
+   "new": "\"錄影確認\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Record countdown\"",
+   "new": "\"錄影倒數\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Recording\"",
+   "new": "\"錄影中\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Recording border\"",
+   "new": "\"錄影邊框\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Reset\"",
+   "new": "\"重設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Reset picture\"",
+   "new": "\"重設畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Reset picture gestures\"",
+   "new": "\"重設畫面手勢\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Reset while recording\"",
+   "new": "\"錄影時重設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Tap to focus\"",
+   "new": "\"點按對焦\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Timecode\"",
+   "new": "\"時間碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Touch & safety\"",
+   "new": "\"觸控與安全\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"While recording\"",
+   "new": "\"錄影時\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/OperatorSections.tsx",
+   "old": "\"Window\"",
+   "new": "\"視窗\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Balanced'",
+   "new": "'平衡'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Broadcast priority\"",
+   "new": "\"廣播優先\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Camera Wi-Fi'",
+   "new": "'相機 Wi-Fi'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Camera Wi-Fi code\"",
+   "new": "\"相機 Wi-Fi 代碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Control requests\"",
+   "new": "\"控制請求\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Join as watcher\"",
+   "new": "\"以觀看者加入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Join camera Wi-Fi\"",
+   "new": "\"加入相機 Wi-Fi\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Lowest delay'",
+   "new": "'最低延遲'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'No watchers'",
+   "new": "'無觀看者'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Optional\"",
+   "new": "\"選填\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Share\"",
+   "new": "\"分享\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Share this feed\"",
+   "new": "\"分享此串流\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Sharing could not start'",
+   "new": "'無法開始分享'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Sharing needs the phone app.'",
+   "new": "'分享需要手機應用程式。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Show code\"",
+   "new": "\"顯示代碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Steadier picture'",
+   "new": "'更穩定的畫面'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Take back\"",
+   "new": "\"收回\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Watch a feed\"",
+   "new": "\"觀看串流\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "\"Watcher passcode\"",
+   "new": "\"觀看者通行碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SharingSection.tsx",
+   "old": "'Wi-Fi password not saved on this phone.'",
+   "new": "'Wi-Fi 密碼未儲存在這台裝置上。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Clear'",
+   "new": "'清除'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Clear cache?'",
+   "new": "'清除快取？'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "\"Forget\"",
+   "new": "\"忘記\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Forget'",
+   "new": "'忘記'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Forget all cameras?'",
+   "new": "'忘記所有相機？'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "\"Full Resolution Caching\"",
+   "new": "\"全解析度快取\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "\"Local Media Cache\"",
+   "new": "\"本機媒體快取\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Not on web'",
+   "new": "'網頁版不支援'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Operator settings reset to defaults.'",
+   "new": "'操作員設定已重設為預設值。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "\"Reset\"",
+   "new": "\"重設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Reset'",
+   "new": "'重設'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Reset operator settings?'",
+   "new": "'重設操作員設定？'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/StorageSection.tsx",
+   "old": "'Saved cameras removed from this phone.'",
+   "new": "'已移除這台裝置上儲存的相機。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Automatic error reports\"",
+   "new": "\"自動錯誤回報\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "'Delete'",
+   "new": "'刪除'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Delete connection events\"",
+   "new": "\"刪除連線事件\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "'Deleted'",
+   "new": "'已刪除'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Diagnostic options\"",
+   "new": "\"診斷選項\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Off\"",
+   "new": "\"關閉\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Reporting Privacy\"",
+   "new": "\"回報隱私\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Save\"",
+   "new": "\"儲存\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/sections/SupportSection.tsx",
+   "old": "\"Share\"",
+   "new": "\"分享\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": "\"Cancel\"",
+   "new": "\"取消\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": "\"Cancel delivery\"",
+   "new": "\"取消交付\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": "\"Clear finished\"",
+   "new": "\"清除已完成\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": "\"Deliveries\"",
+   "new": "\"交付\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": "\"Done\"",
+   "new": "\"完成\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": "\"Expand delivery progress\"",
+   "new": "\"展開交付進度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliveryQueue.tsx",
+   "old": ">Nothing queued<",
+   "new": ">佇列中沒有項目<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Back\"",
+   "new": "\"返回\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Bake LUT\"",
+   "new": "\"燒入 LUT\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Bake exposure\"",
+   "new": "\"燒入曝光\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Choose a project to upload into.'",
+   "new": "'選擇要上傳到的專案。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Convert log\"",
+   "new": "\"轉換 Log\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Demo'",
+   "new": "'示範'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Download'",
+   "new": "'下載'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Export\"",
+   "new": "\"匯出\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": ">Filename<",
+   "new": ">檔名<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Format\"",
+   "new": "\"格式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": ">Format<",
+   "new": ">格式<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Frame.io upload'",
+   "new": "'Frame.io 上傳'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Include metadata\"",
+   "new": "\"包含中繼資料\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Native exporter'",
+   "new": "'原生匯出器'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Needs a D-Log or D-Log2 clip.'",
+   "new": "'需要 D-Log 或 D-Log2 片段。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": ">No projects in this account.<",
+   "new": ">此帳號尚無專案。<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Original'",
+   "new": "'原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Originals'",
+   "new": "'原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Originals only in this build.'",
+   "new": "'此版本僅限原始檔。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Output curve\"",
+   "new": "\"輸出曲線\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Retry\"",
+   "new": "\"重試\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Save'",
+   "new": "'儲存'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Send to AI Cut\"",
+   "new": "\"傳送到 AI 剪輯\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Share'",
+   "new": "'分享'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Sign in\"",
+   "new": "\"登入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Signed in'",
+   "new": "'已登入'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Transformed'",
+   "new": "'已轉換'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Upload'",
+   "new": "'上傳'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "\"Upload again\"",
+   "new": "\"再次上傳\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Use the Adobe ID of your Frame.io V4 account.'",
+   "new": "'使用 Frame.io V4 帳號的 Adobe ID。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Captions\"",
+   "new": "\"字幕\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Clear\"",
+   "new": "\"清除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Color\"",
+   "new": "\"色彩\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Done\"",
+   "new": "\"完成\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Filter'",
+   "new": "'濾鏡'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Frame rate\"",
+   "new": "\"幀率\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Grid'",
+   "new": "'格線'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Grid view'",
+   "new": "'格線檢視'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Group by day\"",
+   "new": "\"依日期分組\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Group by shoot\"",
+   "new": "\"依拍攝分組\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Large'",
+   "new": "'大'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Large thumbnails'",
+   "new": "'大縮圖'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Layout\"",
+   "new": "\"版面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'List'",
+   "new": "'清單'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'List view'",
+   "new": "'清單檢視'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Medium'",
+   "new": "'中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Medium thumbnails'",
+   "new": "'中縮圖'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": ">Nothing in this tab to filter by.<",
+   "new": ">此分頁沒有可篩選的項目。<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Resolution\"",
+   "new": "\"解析度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Small'",
+   "new": "'小'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "'Small thumbnails'",
+   "new": "'小縮圖'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Sort and view\"",
+   "new": "\"排序與檢視\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Stack bursts\"",
+   "new": "\"堆疊連拍\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Thumbnail size\"",
+   "new": "\"縮圖大小\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/LibrarySheets.tsx",
+   "old": "\"Thumbnails\"",
+   "new": "\"縮圖\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'Add favorite'",
+   "new": "'加入最愛'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'Caching'",
+   "new": "'快取中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'On camera'",
+   "new": "'在相機上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'On phone'",
+   "new": "'在裝置上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'Photo'",
+   "new": "'照片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "\"Remove favorite\"",
+   "new": "\"移除最愛\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'Remove favorite'",
+   "new": "'移除最愛'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaCell.tsx",
+   "old": "'Video'",
+   "new": "'影片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaChips.tsx",
+   "old": "\"Clear\"",
+   "new": "\"清除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaChips.tsx",
+   "old": "\"Native exporter\"",
+   "new": "\"原生匯出器\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaChips.tsx",
+   "old": "\"On phone\"",
+   "new": "\"在裝置上\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaChips.tsx",
+   "old": "\"Reload\"",
+   "new": "\"重新載入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Camera'",
+   "new": "'相機'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Copies on this phone stay.'",
+   "new": "'這台裝置上的副本會保留。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Delete\"",
+   "new": "\"刪除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Delete selected\"",
+   "new": "\"刪除所選\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Deleted 1 item from this phone'",
+   "new": "'已從這台裝置刪除 1 個項目'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Demo camera'",
+   "new": "'示範相機'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Demo card'",
+   "new": "'示範卡'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Device  Local\"",
+   "new": "\"裝置 本機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Export markers'",
+   "new": "'匯出標記'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Favorite'",
+   "new": "'最愛'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Favorite selected\"",
+   "new": "\"將所選加入最愛\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"More\"",
+   "new": "\"更多\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"More for selected\"",
+   "new": "\"所選項目的更多操作\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Move to shoot'",
+   "new": "'移到拍攝'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'No shoot'",
+   "new": "'無拍攝'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'On this phone'",
+   "new": "'在這台裝置上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Removed from shoot'",
+   "new": "'已從拍攝移除'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Send\"",
+   "new": "\"傳送\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Send to AI Cut'",
+   "new": "'傳送到 AI 剪輯'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Share\"",
+   "new": "\"分享\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "\"Share selected\"",
+   "new": "\"分享所選\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Shoot'",
+   "new": "'拍攝'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Shoots'",
+   "new": "'拍攝'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Tags'",
+   "new": "'標籤'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'The camera keeps its copy.'",
+   "new": "'相機會保留其副本。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "'Unstar'",
+   "new": "'取消星號'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaOverlays.tsx",
+   "old": "\"Cancel\"",
+   "new": "\"取消\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaOverlays.tsx",
+   "old": "'Delete'",
+   "new": "'刪除'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaOverlays.tsx",
+   "old": "\"Deleted 3 items\"",
+   "new": "\"已刪除 3 個項目\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"AI Cut\"",
+   "new": "\"AI 剪輯\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Account\"",
+   "new": "\"帳號\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Android asks before each send'",
+   "new": "'每次傳送前 Android 都會詢問'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Audio meters'",
+   "new": "'音量表'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Bake LUT on export'",
+   "new": "'匯出時燒入 LUT'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Clear\"",
+   "new": "\"清除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Clear finished\"",
+   "new": "\"清除已完成\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Clear finished deliveries\"",
+   "new": "\"清除已完成的交付\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Clear originals cache\"",
+   "new": "\"清除原始檔快取\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Clear what waits for AI Cut\"",
+   "new": "\"清除等待 AI 剪輯的項目\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Client ID\"",
+   "new": "\"用戶端 ID\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": ">Client ID<",
+   "new": ">用戶端 ID<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Convert log on export'",
+   "new": "'匯出時轉換 Log'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Default destination\"",
+   "new": "\"預設目的地\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Default format\"",
+   "new": "\"預設格式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Default redirect URI\"",
+   "new": "\"預設重新導向 URI\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": ">Default redirect URI<",
+   "new": ">預設重新導向 URI<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Delivery\"",
+   "new": "\"交付\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Delivery queue\"",
+   "new": "\"交付佇列\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Forget\"",
+   "new": "\"忘記\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Forget upload history\"",
+   "new": "\"忘記上傳記錄\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Frame.io upload'",
+   "new": "'Frame.io 上傳'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Gallery\"",
+   "new": "\"相簿\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Grid'",
+   "new": "'格線'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Group by day'",
+   "new": "'依日期分組'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Include metadata'",
+   "new": "'包含中繼資料'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Keep originals on this phone'",
+   "new": "'在這台裝置保留原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Large'",
+   "new": "'大'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Largest'",
+   "new": "'最大'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Layout\"",
+   "new": "\"版面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'List'",
+   "new": "'清單'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Load projects'",
+   "new": "'載入專案'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Longest'",
+   "new": "'最長'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Loop playback'",
+   "new": "'循環播放'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Medium'",
+   "new": "'中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Native exporter'",
+   "new": "'原生匯出器'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Newest'",
+   "new": "'最新'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"No deliveries\"",
+   "new": "\"無交付\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'None'",
+   "new": "'無'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Not signed in.'",
+   "new": "'尚未登入。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": ">Nothing uploading.<",
+   "new": ">沒有上傳中的項目。<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Oldest'",
+   "new": "'最舊'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Open with assists'",
+   "new": "'以輔助顯示開啟'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Original'",
+   "new": "'原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Originals cache\"",
+   "new": "\"原始檔快取\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Originals only for now.'",
+   "new": "'目前僅限原始檔。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Output curve\"",
+   "new": "\"輸出曲線\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Playback\"",
+   "new": "\"播放\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Project\"",
+   "new": "\"專案\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Reload'",
+   "new": "'重新載入'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Reload projects\"",
+   "new": "\"重新載入專案\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Reset media settings\"",
+   "new": "\"重設媒體設定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Revert\"",
+   "new": "\"還原\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Save\"",
+   "new": "\"儲存\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Save a Client ID and redirect URI to sign in.'",
+   "new": "'儲存用戶端 ID 與重新導向 URI 以登入。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Send\"",
+   "new": "\"傳送\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Send markers file'",
+   "new": "'傳送標記檔案'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Send to AI Cut\"",
+   "new": "\"傳送到 AI 剪輯\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Share sheet'",
+   "new": "'分享表單'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Share sheet only in this build'",
+   "new": "'此版本僅支援分享表單'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Sign in with Adobe\"",
+   "new": "\"以 Adobe 登入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": ">Sign out<",
+   "new": ">登出<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Sign out of Frame.io\"",
+   "new": "\"登出 Frame.io\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Signed in'",
+   "new": "'已登入'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Small'",
+   "new": "'小'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Sort\"",
+   "new": "\"排序\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Stack bursts'",
+   "new": "'堆疊連拍'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Start muted'",
+   "new": "'開始時靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Thumbnails\"",
+   "new": "\"縮圖\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Timecode clock'",
+   "new": "'時間碼時鐘'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "'Upload again'",
+   "new": "'再次上傳'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Upload history\"",
+   "new": "\"上傳記錄\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsPanel.tsx",
+   "old": "\"Upload queue\"",
+   "new": "\"上傳佇列\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsScreen.tsx",
+   "old": "\"Media\"",
+   "new": "\"媒體\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsScreen.tsx",
+   "old": "'Media'",
+   "new": "'媒體'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaSettingsScreen.tsx",
+   "old": "\"Settings\"",
+   "new": "\"設定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackFilmstrip.tsx",
+   "old": "\"Hold to edit\"",
+   "new": "\"按住編輯\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackFilmstrip.tsx",
+   "old": "\"Playback position\"",
+   "new": "\"播放位置\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackFilmstrip.tsx",
+   "old": "'Playback time'",
+   "new": "'播放時間'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": "\"Delete\"",
+   "new": "\"刪除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": ">Details<",
+   "new": ">詳細資料<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": "\"Favorite\"",
+   "new": "\"最愛\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": "\"Favorite clip\"",
+   "new": "\"最愛片段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": "\"Hide info\"",
+   "new": "\"隱藏資訊\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": ">Rating<",
+   "new": ">評分<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": "\"Share\"",
+   "new": "\"分享\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackInspector.tsx",
+   "old": "\"Still\"",
+   "new": "\"靜止\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Color'",
+   "new": "'色彩'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Duration'",
+   "new": "'長度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Favorite'",
+   "new": "'最愛'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'File'",
+   "new": "'檔案'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Frame rate'",
+   "new": "'幀率'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Photo'",
+   "new": "'照片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "\"Playback position\"",
+   "new": "\"播放位置\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Rating'",
+   "new": "'評分'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Recorded'",
+   "new": "'已錄影'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Resolution'",
+   "new": "'解析度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Size'",
+   "new": "'大小'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Source'",
+   "new": "'來源'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "\"Star rating\"",
+   "new": "\"星級評分\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Type'",
+   "new": "'類型'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Unrated'",
+   "new": "'未評分'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Video'",
+   "new": "'影片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackParts.tsx",
+   "old": "'Yes'",
+   "new": "'是'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Assists\"",
+   "new": "\"輔助顯示\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": ">Audio is muted while conformed.<",
+   "new": ">套用後音訊會靜音。<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Back 15 seconds\"",
+   "new": "\"倒退 15 秒\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Back one frame\"",
+   "new": "\"上一格\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Back to media\"",
+   "new": "\"返回媒體\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Clean\"",
+   "new": "\"乾淨畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Clip info\"",
+   "new": "\"片段資訊\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Clip information\"",
+   "new": "\"片段資訊\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Conform'",
+   "new": "'套用'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Conform preview\"",
+   "new": "\"套用預覽\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Could not take the screenshot.'",
+   "new": "'無法截圖。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Delete clip from camera'",
+   "new": "'從相機刪除片段'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Delete clip from this phone'",
+   "new": "'從這台裝置刪除片段'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Deleted from this phone'",
+   "new": "'已從這台裝置刪除'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Demo'",
+   "new": "'示範'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Double-tap to fill the screen'",
+   "new": "'點兩下填滿畫面'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Double-tap to fit the picture'",
+   "new": "'點兩下符合畫面'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Download'",
+   "new": "'下載'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Download and play the original'",
+   "new": "'下載並播放原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Download to phone'",
+   "new": "'下載到裝置'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Editing Preset\"",
+   "new": "\"編輯預設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": ">Export<",
+   "new": ">匯出<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Export edited clip\"",
+   "new": "\"匯出編輯後的片段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Favorite clip\"",
+   "new": "\"最愛片段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Fill the screen'",
+   "new": "'填滿畫面'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Fit the picture'",
+   "new": "'符合畫面'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Forward 15 seconds\"",
+   "new": "\"快轉 15 秒\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Forward one frame\"",
+   "new": "\"下一格\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Hide playback controls\"",
+   "new": "\"隱藏播放控制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Hide playback controls'",
+   "new": "'隱藏播放控制'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Loop\"",
+   "new": "\"循環\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Loop playback\"",
+   "new": "\"循環播放\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Low-Res'",
+   "new": "'低解析度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Markers\"",
+   "new": "\"標記\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Markers'",
+   "new": "'標記'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Mute'",
+   "new": "'靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Muted'",
+   "new": "'已靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Next clip\"",
+   "new": "\"下一個片段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'On camera'",
+   "new": "'在相機上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'On phone'",
+   "new": "'在裝置上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'On this phone'",
+   "new": "'在這台裝置上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'On this phone (original)'",
+   "new": "'在這台裝置上（原始檔）'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Original'",
+   "new": "'原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Pause'",
+   "new": "'暫停'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Photo'",
+   "new": "'照片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Play'",
+   "new": "'播放'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Play the low-res copy'",
+   "new": "'播放低解析度副本'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Play the original'",
+   "new": "'播放原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Previous clip\"",
+   "new": "\"上一個片段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Rate'",
+   "new": "'評分'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Rating\"",
+   "new": "\"評分\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Real time'",
+   "new": "'即時'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Removes it from the camera card.'",
+   "new": "'會從相機記憶卡移除。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Restart clip'",
+   "new": "'重新播放片段'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Saved to this phone'",
+   "new": "'已儲存到這台裝置'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Screenshot (S)\"",
+   "new": "\"截圖 (S)\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Share clip\"",
+   "new": "\"分享片段\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Show minutes and seconds'",
+   "new": "'顯示分與秒'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Show playback controls\"",
+   "new": "\"顯示播放控制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Show playback controls'",
+   "new": "'顯示播放控制'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Show timecode'",
+   "new": "'顯示時間碼'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Sound'",
+   "new": "'聲音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Star rating\"",
+   "new": "\"星級評分\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "\"Still\"",
+   "new": "\"靜止\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'The camera keeps its copy.'",
+   "new": "'相機會保留其副本。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'This clip could not be fetched from the camera.'",
+   "new": "'無法從相機取得此片段。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'This clip is no longer on the camera.'",
+   "new": "'此片段已不在相機上。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'This clip is no longer on this phone.'",
+   "new": "'此片段已不在這台裝置上。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Unmute'",
+   "new": "'取消靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/PlaybackScreen.tsx",
+   "old": "'Unrated'",
+   "new": "'未評分'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "'As shown'",
+   "new": "'照畫面顯示'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Camera component\"",
+   "new": "\"相機元件\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "'Camera device'",
+   "new": "'相機裝置'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Camera media cache\"",
+   "new": "\"相機媒體快取\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Camera output\"",
+   "new": "\"相機輸出\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "'Clean'",
+   "new": "'乾淨畫面'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Clear\"",
+   "new": "\"清除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Clear the camera media cache\"",
+   "new": "\"清除相機媒體快取\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "'Could not open the browser.'",
+   "new": "'無法開啟瀏覽器。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Install\"",
+   "new": "\"安裝\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "'Off'",
+   "new": "'關閉'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"On this computer\"",
+   "new": "\"在這台電腦上\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Open in the browser\"",
+   "new": "\"在瀏覽器開啟\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Output\"",
+   "new": "\"輸出\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Picture\"",
+   "new": "\"畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Remove\"",
+   "new": "\"移除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Stream\"",
+   "new": "\"串流\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "'Stream'",
+   "new": "'串流'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Virtual camera\"",
+   "new": "\"虛擬相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Virtual camera output\"",
+   "new": "\"虛擬相機輸出\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/DesktopOutputSettings.tsx",
+   "old": "\"Virtual camera picture\"",
+   "new": "\"虛擬相機畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Audio'",
+   "new": "'音訊'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Cancel\"",
+   "new": "\"取消\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Done\"",
+   "new": "\"完成\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Editing Preset\"",
+   "new": "\"編輯預設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Export\"",
+   "new": "\"匯出\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Flip'",
+   "new": "'翻轉'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Import\"",
+   "new": "\"匯入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Import .cube\"",
+   "new": "\"匯入 .cube\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": ">Import a .cube file.<",
+   "new": ">匯入 .cube 檔案。<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Kept'",
+   "new": "'已保留'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"LUT Hub\"",
+   "new": "\"LUT 中心\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Length'",
+   "new": "'長度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Look'",
+   "new": "'風格'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Low-Res'",
+   "new": "'低解析度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Low-Res copy'",
+   "new": "'低解析度副本'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Mirror'",
+   "new": "'鏡像'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Muted'",
+   "new": "'已靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Name\"",
+   "new": "\"名稱\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": ">No LUTs yet<",
+   "new": ">尚無 LUT<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'No changes'",
+   "new": "'無變更'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": ">No presets yet.<",
+   "new": ">尚無預設。<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Original'",
+   "new": "'原始檔'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Original (downloads first)'",
+   "new": "'原始檔（先下載）'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Original on this phone'",
+   "new": "'原始檔在這台裝置上'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Preset name\"",
+   "new": "\"預設名稱\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Presets\"",
+   "new": "\"預設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Save\"",
+   "new": "\"儲存\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Save name\"",
+   "new": "\"儲存名稱\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Save this edit\"",
+   "new": "\"儲存此編輯\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Size'",
+   "new": "'大小'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'Source'",
+   "new": "'來源'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "'That file is not a 3D .cube LUT.'",
+   "new": "'該檔案不是 3D .cube LUT。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditSheets.tsx",
+   "old": "\"Try again\"",
+   "new": "\"再試一次\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditedPicture.tsx",
+   "old": "\"Drag to frame, pinch to zoom\"",
+   "new": "\"拖曳取景，雙指縮放\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Aspect Ratio'",
+   "new": "'長寬比'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Brighten'",
+   "new": "'增亮'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": ">Coming soon<",
+   "new": ">即將推出<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"Compare before and after\"",
+   "new": "\"比較前後\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'End'",
+   "new": "'結束'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Eyes'",
+   "new": "'眼睛'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Face'",
+   "new": "'臉部'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Filter'",
+   "new": "'濾鏡'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Filter strength'",
+   "new": "'濾鏡強度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"Flip\"",
+   "new": "\"翻轉\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"LUT Hub\"",
+   "new": "\"LUT 中心\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'LUT strength'",
+   "new": "'LUT 強度'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"Mirror\"",
+   "new": "\"鏡像\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Mute'",
+   "new": "'靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Muted'",
+   "new": "'已靜音'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"No face found\"",
+   "new": "\"找不到臉部\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'No filter'",
+   "new": "'無濾鏡'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'None'",
+   "new": "'無'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Pause'",
+   "new": "'暫停'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Play'",
+   "new": "'播放'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": ">Reset<",
+   "new": ">重設<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Rotate'",
+   "new": "'旋轉'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Slim'",
+   "new": "'纖細'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Smooth'",
+   "new": "'平滑'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Start'",
+   "new": "'開始'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Trim'",
+   "new": "'修剪'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"Volume\"",
+   "new": "\"音量\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "'Volume'",
+   "new": "'音量'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "\"Zoom\"",
+   "new": "\"縮放\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "\"Back\"",
+   "new": "\"返回\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "\"Feeds sharing on this Wi-Fi\"",
+   "new": "\"此 Wi-Fi 上分享中的串流\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": ">Feeds sharing on this Wi-Fi<",
+   "new": ">此 Wi-Fi 上分享中的串流<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "\"Join\"",
+   "new": "\"加入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "\"Join camera Wi-Fi\"",
+   "new": "\"加入相機 Wi-Fi\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "'Join the camera Wi-Fi, then turn on Share this feed on the host.'",
+   "new": "'先加入相機 Wi-Fi，再在主機開啟「分享此串流」。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "\"Passcode\"",
+   "new": "\"通行碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "'Passcode needed'",
+   "new": "'需要通行碼'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": "\"Watch a feed\"",
+   "new": "\"觀看串流\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherBrowse.tsx",
+   "old": ">Watch a feed<",
+   "new": ">觀看串流<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Camera recording\"",
+   "new": "\"相機錄影中\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Choose a feed\"",
+   "new": "\"選擇串流\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Clean view'",
+   "new": "'乾淨檢視'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Controls'",
+   "new": "'控制項'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Keep recording\"",
+   "new": "\"繼續錄影\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Leave\"",
+   "new": "\"離開\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": ">Leave<",
+   "new": ">離開<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Normal'",
+   "new": "'一般'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Record'",
+   "new": "'錄影'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": ">Release<",
+   "new": ">放開<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Request control\"",
+   "new": "\"請求控制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Request control'",
+   "new": "'請求控制'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Shutter'",
+   "new": "'快門'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Stop\"",
+   "new": "\"停止\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Stop REC'",
+   "new": "'停止錄影'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Stop recording'",
+   "new": "'停止錄影'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "\"Stop recording?\"",
+   "new": "\"停止錄影？\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'The shared feed stopped.'",
+   "new": "'分享串流已停止。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'This feed needs a passcode.'",
+   "new": "'此串流需要通行碼。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'You'",
+   "new": "'你'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherLiveView.tsx",
+   "old": "'Zoom'",
+   "new": "'縮放'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Back\"",
+   "new": "\"返回\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Camera\"",
+   "new": "\"相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Colour\"",
+   "new": "\"色彩\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Connecting'",
+   "new": "'連線中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": ">Control<",
+   "new": ">控制<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Could not join the shared feed.'",
+   "new": "'無法加入分享串流。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Format\"",
+   "new": "\"格式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"If the host set one\"",
+   "new": "\"若主機有設定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Join the same Wi-Fi as the device sharing the feed.'",
+   "new": "'請連上與分享裝置相同的 Wi-Fi。'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Live'",
+   "new": "'即時'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Lost'",
+   "new": "'已中斷'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Not watching'",
+   "new": "'未觀看'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Open viewfinder\"",
+   "new": "\"開啟觀景窗\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": ">Passcode<",
+   "new": ">通行碼<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Phone'",
+   "new": "'裝置'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Reconnecting'",
+   "new": "'重新連線中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": ">Release<",
+   "new": ">放開<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": ">Request<",
+   "new": ">請求<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Sharing on this Wi-Fi'",
+   "new": "'在此 Wi-Fi 上分享'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": ">Sharing on this Wi-Fi<",
+   "new": ">在此 Wi-Fi 上分享<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Status\"",
+   "new": "\"狀態\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "\"Stop watching\"",
+   "new": "\"停止觀看\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Watch'",
+   "new": "'觀看'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Watch a shared feed'",
+   "new": "'觀看分享串流'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": ">Watch a shared feed<",
+   "new": ">觀看分享串流<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/watcher/WatcherScreen.tsx",
+   "old": "'Watching'",
+   "new": "'觀看中'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "      invertPan: p.stickPictureRelative ? selfie !== mirror : false,\n      invertTilt: p.stickInvertTilt,",
+   "new": "      // Pocket Studio TW: Pocket 3 verified both axes reversed with the\n      // invert toggles off, and stickInvertPan was never wired in (the\n      // toggle had no effect). Defaults are now correct with both off.\n      invertPan: !p.stickInvertPan !== (p.stickPictureRelative ? selfie !== mirror : false),\n      invertTilt: !p.stickInvertTilt,"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/FocusedControls.tsx",
+   "old": "      invertPan: p.stickPictureRelative ? selfie : false,\n      invertTilt: p.stickInvertTilt,",
+   "new": "      // Pocket Studio TW: see LiveScreen — defaults correct, toggles wired.\n      invertPan: !p.stickInvertPan !== (p.stickPictureRelative ? selfie : false),\n      invertTilt: !p.stickInvertTilt,"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "  const exit = useCallback(() => {\n    useLiveUi.getState().reset();\n    session.disconnect().catch(() => {});\n    if (router.canGoBack()) router.back();\n    else router.replace('/');\n  }, [session, router]);",
+   "new": "  const exit = useCallback(() => {\n    // Pocket Studio TW: leaving live view (home / album / settings) keeps\n    // the camera session alive; returning resumes the picture without a\n    // manual reconnect. Only explicit disconnect (Settings) or closing\n    // the app ends the session.\n    useLiveUi.getState().reset();\n    if (router.canGoBack()) router.back();\n    else router.replace('/');\n  }, [router]);"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    column: {\n      width: SETTINGS_LIST_WIDTH,\n      backgroundColor: colors.background,",
+   "new": "    column: {\n      width: SETTINGS_LIST_WIDTH,\n      // Pocket Studio TW: light settings nav with dark text; the glass\n      // material made it black-on-black and unreadable on Windows.\n      backgroundColor: '#F5F5F7',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    clear: { backgroundColor: 'transparent' },",
+   "new": "    clear: { backgroundColor: '#F5F5F7' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    heading: { fontFamily: fonts.semibold, fontSize: 20, letterSpacing: -0.3, color: colors.foreground },",
+   "new": "    heading: { fontFamily: fonts.semibold, fontSize: 20, letterSpacing: -0.3, color: '#1A1A1A' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    link: { borderRadius: 12, backgroundColor: colors.surface, paddingVertical: 8 },",
+   "new": "    link: { borderRadius: 12, backgroundColor: '#FFFFFF', paddingVertical: 8 },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    linkGlass: { backgroundColor: 'transparent' },",
+   "new": "    linkGlass: { backgroundColor: '#FFFFFF' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    linkTitle: { fontFamily: fonts.semibold, fontSize: 13, color: colors.foreground },",
+   "new": "    linkTitle: { fontFamily: fonts.semibold, fontSize: 13, color: '#1A1A1A' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    linkMeta: { fontFamily: fonts.regular, fontSize: 12, color: colors.mutedForeground },",
+   "new": "    linkMeta: { fontFamily: fonts.regular, fontSize: 12, color: '#6E6E73' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    groupLabel: {\n      fontFamily: fonts.medium,\n      fontSize: 12,\n      color: colors.mutedForeground,",
+   "new": "    groupLabel: {\n      fontFamily: fonts.medium,\n      fontSize: 12,\n      color: '#6E6E73',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    itemHover: { backgroundColor: colors.surface },",
+   "new": "    itemHover: { backgroundColor: '#E8E8ED' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    itemOn: { backgroundColor: colors.surfaceStrong },",
+   "new": "    itemOn: { backgroundColor: '#E3E3E8' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    itemLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.foreground },",
+   "new": "    itemLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: '#1A1A1A' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "    itemValue: { fontFamily: fonts.regular, fontSize: 12, color: colors.mutedForeground },",
+   "new": "    itemValue: { fontFamily: fonts.regular, fontSize: 12, color: '#6E6E73' },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "<Icon icon={icon} size={17} color={on ? colors.foreground : colors.mutedForeground} strokeWidth={on ? 1.8 : 1.5} />",
+   "new": "<Icon icon={icon} size={17} color={on ? '#1A1A1A' : '#6E6E73'} strokeWidth={on ? 1.8 : 1.5} />"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts",
+   "old": "    modeRail = rect(w - trailInset - railW, 0, railW, h);\n\n    // The visible picture (between the strips, inside the safe height).\n    const seenX = Math.max(picture.x, leftEdge);\n    const seenR = Math.min(maxX(picture), rightEdge);\n    const picTop = Math.max(picture.y, safeArea.top) + 6;\n    const picBottom = Math.min(maxY(picture), h - safeArea.bottom) - 6;\n    stage = rect(seenX, picTop - 6, seenR - seenX, picBottom - picTop + 12);\n\n    // Mimo's trailing column over the picture: quick icons, record in the middle, lock, media.\n    const colMid = seenR - (tablet ? 16 : 10) - disc / 2;\n    record = rect(colMid - disc / 2, midY(stage) - disc / 2, disc, disc);\n    media = rect(colMid - MIN_TAP / 2, picBottom - MIN_TAP, MIN_TAP, MIN_TAP);\n    aspectToggle = rect();\n    const quickH = Math.min(quickExtent(quickN), Math.max(QUICK_SIZE, record.y - 4 - picTop));\n    quick = rect(colMid - QUICK_SIZE / 2, picTop, QUICK_SIZE, quickH);\n    const lockRoom = media.y - 6 - (maxY(record) + 6);\n    const lockH = Math.min(quickExtent(lockN), Math.max(QUICK_SIZE, lockRoom));\n    lock = rect(colMid - QUICK_SIZE / 2, maxY(record) + 6 + Math.max(0, (lockRoom - lockH) / 2), QUICK_SIZE, lockH);\n    fixed = [record, media];",
+   "new": "    // The visible picture (between the strips, inside the safe height).\n    const seenX = Math.max(picture.x, leftEdge);\n    const seenR = Math.min(maxX(picture), rightEdge);\n    const picTop = Math.max(picture.y, safeArea.top) + 6;\n    const picBottom = Math.min(maxY(picture), h - safeArea.bottom) - 6;\n    stage = rect(seenX, picTop - 6, seenR - seenX, picBottom - picTop + 12);\n\n    // Pocket Studio TW: mode rail as an upright horizontal row along the\n    // bottom (was rotated text down the trailing edge), record disc\n    // bottom-centre under it, media trailing of record — Mimo-like.\n    record = rect(midX(stage) - disc / 2, h - Math.max(10, safeArea.bottom) - disc, disc, disc);\n    modeRail = rect(seenX, record.y - 6 - MODE_ROW_H, seenR - seenX, MODE_ROW_H);\n    media = rect(Math.min(seenR - MIN_TAP, maxX(record) + 90), midY(record) - MIN_TAP / 2, MIN_TAP, MIN_TAP);\n    aspectToggle = rect();\n    const colMid = seenR - (tablet ? 16 : 10) - disc / 2;\n    const quickH = Math.min(quickExtent(quickN), Math.max(QUICK_SIZE, modeRail.y - 4 - picTop));\n    quick = rect(colMid - QUICK_SIZE / 2, picTop, QUICK_SIZE, quickH);\n    const lockH = Math.min(quickExtent(lockN), Math.max(QUICK_SIZE, modeRail.y - 6 - (maxY(quick) + 6)));\n    lock = rect(colMid - QUICK_SIZE / 2, maxY(quick) + 6, QUICK_SIZE, lockH);\n    fixed = [record, media];"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts",
+   "old": "    stick = rect(colMid - disc / 2 - 8 - stickSide, picBottom - 4 - stickSide, stickSide, stickSide);\n    const centre = midX(stage);\n    const half = Math.max(60, Math.min(centre - seenX - 12, stick.x - 8 - centre));\n    const valuesH = showsValues ? READOUT_LINE_H : 0;\n    values = rect(centre - half, picBottom - valuesH, half * 2, valuesH);",
+   "new": "    stick = rect(colMid - disc / 2 - 8 - stickSide, modeRail.y - 10 - stickSide, stickSide, stickSide);\n    const centre = midX(stage);\n    const half = Math.max(60, Math.min(centre - seenX - 12, stick.x - 8 - centre));\n    const valuesH = showsValues ? READOUT_LINE_H : 0;\n    values = rect(centre - half, modeRail.y - valuesH - 2, half * 2, valuesH);"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "            <ShootingModeRail\n              rect={layout.modeRail}\n              axis={portrait ? 'horizontal' : 'vertical'}\n              center={portrait ? w / 2 - layout.modeRail.x : midY(layout.record) - layout.modeRail.y}\n              notice={stableNotice}\n            />",
+   "new": "            <ShootingModeRail\n              rect={layout.modeRail}\n              axis=\"horizontal\"\n              center={w / 2 - layout.modeRail.x}\n              notice={stableNotice}\n            />"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "const FIRST_PICTURE_FORMAT_SETTLE: f64 = 0.8;",
+   "new": "const FIRST_PICTURE_FORMAT_SETTLE: f64 = 0.4; // Pocket Studio TW: faster first picture"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "const FIRST_PICTURE_UNKNOWN_FORMAT_GRACE: f64 = 8.0;",
+   "new": "const FIRST_PICTURE_UNKNOWN_FORMAT_GRACE: f64 = 2.5; // Pocket Studio TW: was 8 s, delayed the poke past the landscape prompt"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "    FirstPictureFormatPoke { original: (u8, u8), kick: (u8, u8) },",
+   "new": "    FirstPictureFormatPoke { original: (u8, u8), kick: (u8, u8), since_enable_ms: u64 },"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "        events.push(SessionEvent::FirstPictureFormatPoke { original, kick });",
+   "new": "        events.push(SessionEvent::FirstPictureFormatPoke { original, kick, since_enable_ms: (since_enable * 1000.0) as u64 });"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/link.rs",
+   "old": "                SessionEvent::FirstPictureFormatPoke { original, kick } => {\n                    link_log!(\n                        \"Pocket 3 first-picture format poke {:02x}/{:02x} -> {:02x}/{:02x} -> restore\",\n                        original.0,\n                        original.1,\n                        kick.0,\n                        kick.1\n                    );",
+   "new": "                SessionEvent::FirstPictureFormatPoke { original, kick, since_enable_ms } => {\n                    link_log!(\n                        \"Pocket 3 first-picture format poke {:02x}/{:02x} -> {:02x}/{:02x} -> restore ({} ms after live-view enable)\",\n                        original.0,\n                        original.1,\n                        kick.0,\n                        kick.1,\n                        since_enable_ms\n                    );"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "    let mut last_presented_note: Option<Instant> = None;",
+   "new": "    let mut last_presented_note: Option<Instant> = None;\n    let mut first_unit_at: Option<Instant> = None; // Pocket Studio TW first-picture timing\n    let mut first_picture_logged = false;",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "                    units_without_picture += 1;\n                    live.push(bytes);",
+   "new": "                    units_without_picture += 1;\n                    live.push(bytes);\n                    if first_unit_at.is_none() {\n                        first_unit_at = Some(Instant::now());\n                    }",
+   "insert": true
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "  midY,\n",
+   "new": ""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts",
+   "old": "    const railW = tablet ? MODE_RAIL_W_TABLET : MODE_RAIL_W;\n",
+   "new": ""
+  },
+  {
+   "file": "Apps/Mobile/src/features/settings/SettingsNav.tsx",
+   "old": "          Settings\n",
+   "new": "          設定\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "            LUT Hub\n",
+   "new": "            LUT 中心\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/edit/EditorPanels.tsx",
+   "old": "            No face found\n",
+   "new": "            找不到臉部\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
+   "old": "'Set up in Settings → Media'",
+   "new": "'在設定 → 媒體中設定'"
   }
  ]
 }
