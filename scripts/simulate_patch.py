@@ -350,6 +350,20 @@ def main() -> None:
         connect38 = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
         assert "locked.drain(..512)" in connect38, "telemetry queue must be capped"
         print("content checks: BLE identity resend/variant/proceed-without-identity, telemetry cap OK")
+        # Wi-Fi nearby scan (Run #40 screenshot: current+saved only):
+        # netsh only reads the cache and Win11 gates scan results behind
+        # location consent keyed by exe path. Must trigger a real
+        # WlanScan via wlanapi, log consent + rc + counts, decode netsh
+        # OEM codepage, and offer the location-settings button.
+        for needle in ("WlanScan", "WlanGetAvailableNetworkList",
+                       "location consent global=", "decode_console",
+                       "open_location_settings", "not current/saved"):
+            assert needle in desk_station, f"station.rs missing {needle}"
+        picker40 = (root / "Apps/Mobile/src/features/pairing/WifiPicker.tsx").read_text(encoding="utf-8")
+        for needle in ("station_open_location_settings", "開啟位置設定", "允許桌面應用程式存取你的位置"):
+            assert needle in picker40, f"WifiPicker missing {needle}"
+        print("content checks: wlanapi real scan, location consent log, OEM decode, settings button OK")
+
     print("SIMULATION OK")
 
 

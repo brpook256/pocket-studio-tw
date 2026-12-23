@@ -46,7 +46,7 @@ function detailOf(network: NearbyNetwork): string | undefined {
 function scanErrorText(kind: string | null): string {
   if (kind === 'noAdapter') return '這台電腦找不到無線網路介面卡，請確認 Wi-Fi 已開啟。';
   if (kind === 'other') return '附近 Wi-Fi 掃描失敗（原因已寫入記錄）。';
-  return '附近 Wi-Fi 掃描被 Windows 位置權限擋住（開了權限有時要重開程式才生效）。';
+  return '附近 Wi-Fi 被 Windows 位置權限擋住，只看得到目前連線的網路。請開啟「位置服務」與「允許桌面應用程式存取你的位置」，再重開程式（程式換資料夾後要重新允許）。';
 }
 
 export function WifiPicker({
@@ -125,12 +125,24 @@ export function WifiPicker({
           {section('已儲存的 Wi-Fi', saved)}
           {section('附近的 Wi-Fi', nearby)}
           {scanError ? (
-            <Text style={styles.noteText}>
-              {scanErrorText(scanError)}
-              {current.length || saved.length
-                ? '上面已儲存的清單照樣可以點選，不受影響。'
-                : '也可以直接在下方手動輸入名稱。'}
-            </Text>
+            <>
+              <Text style={styles.noteText}>
+                {scanErrorText(scanError)}
+                {current.length || saved.length
+                  ? '上面已儲存的清單照樣可以點選，不受影響。'
+                  : '也可以直接在下方手動輸入名稱。'}
+              </Text>
+              {scanError === 'permission' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="開啟 Windows 位置設定"
+                  onPress={() => invoke('station_open_location_settings').catch(() => {})}
+                  style={({ pressed }) => [styles.rescan, pressed && styles.pressed]}
+                >
+                  <Text style={styles.rescanText}>開啟位置設定</Text>
+                </Pressable>
+              ) : null}
+            </>
           ) : null}
           {!networks.length && !scanError ? (
             <Text style={styles.noteText}>沒有可選的 Wi-Fi，請在下方手動輸入名稱。</Text>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-station-open-location-settings"
+description = "Enables the station_open_location_settings command without any pre-configured scope."
+commands.allow = ["station_open_location_settings"]
+
+[[permission]]
+identifier = "deny-station-open-location-settings"
+description = "Denies the station_open_location_settings command without any pre-configured scope."
+commands.deny = ["station_open_location_settings"]
