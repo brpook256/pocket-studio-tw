@@ -111,6 +111,7 @@ def main() -> None:
             "Apps/Desktop/crates/pm-desktop/tauri.conf.json",
             "Apps/Desktop/crates/pm-desktop/src/diagnostics.rs",
             "Apps/Desktop/crates/pm-desktop/src/launch.rs",
+            "Apps/Desktop/crates/opc-camera/src/station.rs",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -330,6 +331,25 @@ def main() -> None:
             assert f'identifier = "allow-{cmd.replace("_", "-")}"' in perm
             assert f'commands.allow = ["{cmd}"]' in perm
         print("content checks: Run38 hole re-query/retry/backend log, hidden 1x1 child show/hide, WebView2 transparent bg + no GPU compositing, ACL parity OK")
+
+        # BLE identity (log 196becf6, other PC): session reply 07/45 ok,
+        # identity 07/07 seq 0x8102 never answered across 3 reconnects,
+        # telemetry only. Identity must resend, accept flag variants,
+        # and provisioning must proceed without identity to role/join
+        # (LAN search accepts the one camera; remember_found asks it).
+        cam_station = (root / "Apps/Desktop/crates/opc-camera/src/station.rs").read_text(encoding="utf-8")
+        for needle in ("IdentityUnavailable", "identity_unavailable: bool",
+                       "an_unanswered_identity_proceeds_to_the_join_without_it"):
+            assert needle in cam_station, f"opc-camera station.rs missing {needle}"
+        desk_station = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
+        for needle in ("resending identity request cmd=07/07",
+                       "identity unavailable over Bluetooth; proceeding to role/join without it",
+                       "StationInput::IdentityUnavailable",
+                       "timeout.min(Duration::from_secs(12))"):
+            assert needle in desk_station, f"pm-desktop station.rs missing {needle}"
+        connect38 = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        assert "locked.drain(..512)" in connect38, "telemetry queue must be capped"
+        print("content checks: BLE identity resend/variant/proceed-without-identity, telemetry cap OK")
     print("SIMULATION OK")
 
 
