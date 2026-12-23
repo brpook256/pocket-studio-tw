@@ -6520,19 +6520,19 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
    "old": "    let ble = app.state::<BleService>();\n    let model = model.or_else(|| ble.model_for(&address));\n    let found = ble",
-   "new": "    let ble = app.state::<BleService>();\n    let model = model.or_else(|| ble.model_for(&address));\n    // Single-flight: one BLE session at a time; a duplicate pair is refused\n    // in zh-TW instead of queueing behind (or beside) the first.\n    let _gate = blocking(|| station::acquire_manual(\"ble_pair\")).await??;\n    let found = ble",
+   "new": "    let ble = app.state::<BleService>();\n    let model = model.or_else(|| ble.model_for(&address));\n    // Single-flight: one BLE session at a time; a duplicate pair is refused\n    // in zh-TW instead of queueing behind (or beside) the first.\n    let _gate = blocking(|| station::acquire_manual(\"ble_pair\")).await?;\n    let found = ble",
    "insert": true
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
    "old": "    if ssid.is_empty() {\n        return Err(\"請選擇或輸入網路名稱。\".into());\n    }",
-   "new": "    if ssid.is_empty() {\n        return Err(\"請選擇或輸入網路名稱。\".into());\n    }\n    // Single-flight for the whole station_join (LAN-first check, BLE\n    // provisioning and the post-join search): preempts the launch chain's\n    // saved-home discovery and refuses a duplicate manual connect.\n    let _gate = blocking(|| station::acquire_manual(\"station_join\")).await??;",
+   "new": "    if ssid.is_empty() {\n        return Err(\"請選擇或輸入網路名稱。\".into());\n    }\n    // Single-flight for the whole station_join (LAN-first check, BLE\n    // provisioning and the post-join search): preempts the launch chain's\n    // saved-home discovery and refuses a duplicate manual connect.\n    let _gate = blocking(|| station::acquire_manual(\"station_join\")).await?;",
    "insert": true
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
    "old": "pub async fn station_reset(app: AppHandle, address: String) -> Result<(), String> {\n    app.state::<BleService>()\n        .ask(|reply| Job::Reset { address, reply })\n        .await\n}",
-   "new": "pub async fn station_reset(app: AppHandle, address: String) -> Result<(), String> {\n    let _gate = blocking(|| station::acquire_manual(\"station_reset\")).await??;\n    app.state::<BleService>()\n        .ask(|reply| Job::Reset { address, reply })\n        .await\n}"
+   "new": "pub async fn station_reset(app: AppHandle, address: String) -> Result<(), String> {\n    let _gate = blocking(|| station::acquire_manual(\"station_reset\")).await?;\n    app.state::<BleService>()\n        .ask(|reply| Job::Reset { address, reply })\n        .await\n}"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
