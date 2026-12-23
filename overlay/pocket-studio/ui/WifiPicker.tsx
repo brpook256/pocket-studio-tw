@@ -90,7 +90,9 @@ export function WifiPicker({
           <View style={styles.statusRow}>
             <Icon icon={Wifi01Icon} size={16} color={colors.mutedForeground} />
             <Text style={styles.statusText}>
-              {failed ? '掃描失敗，請在下方手動輸入名稱。' : '沒有掃到 Wi-Fi，請在下方手動輸入名稱。'}
+              {failed
+                ? '掃描失敗。Windows 掃描附近 Wi-Fi 需要位置權限：請到「設定 → 隱私權與安全性 → 位置」開啟「位置服務」與「允許桌面應用程式存取你的位置」，再按重新掃描。也可以直接在下方手動輸入名稱。'
+                : '沒有掃到 Wi-Fi。若附近明明有網路，多半是 Windows 位置權限未開：「設定 → 隱私權與安全性 → 位置」開啟「位置服務」與「允許桌面應用程式存取你的位置」，再按重新掃描。也可以直接在下方手動輸入名稱。'}
             </Text>
           </View>
         )}

@@ -2031,6 +2031,53 @@
    "file": "Apps/Desktop/crates/pm-desktop/src/picture.rs",
    "old": "                    \"pace: decoded {decoded} shown {} skipped {skipped} queued {queued}\",\n                    second.1",
    "new": "                    \"pace: decoded {decoded} shown {} skipped {skipped} queued {queued}\",\n                    second.2"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/decode.rs",
+   "old": "pub fn is_keyframe(access_unit: &[u8]) -> bool {\n    let mut index = 0;\n    while index + 4 < access_unit.len() {\n        let start = if access_unit[index..].starts_with(&[0, 0, 0, 1]) {\n            4\n        } else if access_unit[index..].starts_with(&[0, 0, 1]) {\n            3\n        } else {\n            index += 1;\n            continue;\n        };\n        let first = access_unit[index + start];\n        if codec_of(access_unit) == Some(Codec::H264) {\n            return (first & 0x1F) == 5; // AVC IDR\n        }\n        let nal_type = (first >> 1) & 0x3F;\n        if nal_type <= 31 {\n            // A coded slice. 16..=23 are BLA through RASL — the types that refresh.\n            return (16..=23).contains(&nal_type);\n        }\n        index += start;\n    }\n    false\n}",
+   "new": "pub fn is_keyframe(access_unit: &[u8]) -> bool {\n    // Pocket Studio TW: scan every NAL header, not just the first. A Pocket 3\n    // IDR commonly arrives behind its SPS/PPS in the same access unit (or the\n    // parameter sets arrive as their own unit just before it); reading only\n    // the first NAL marked those IDRs as ordinary slices, so backlog skips\n    // and keyframe diagnostics never saw a refresh point. Emulation\n    // prevention keeps start-code patterns out of slice payloads, so a\n    // header scan cannot false-positive on picture data.\n    let h264 = codec_of(access_unit) == Some(Codec::H264);\n    let mut index = 0;\n    while index + 4 < access_unit.len() {\n        let start = if access_unit[index..].starts_with(&[0, 0, 0, 1]) {\n            4\n        } else if access_unit[index..].starts_with(&[0, 0, 1]) {\n            3\n        } else {\n            index += 1;\n            continue;\n        };\n        let first = access_unit[index + start];\n        if h264 {\n            if (first & 0x1F) == 5 {\n                return true; // AVC IDR, wherever it sits in the unit\n            }\n        } else {\n            let nal_type = (first >> 1) & 0x3F;\n            // 16..=23 are BLA through RASL — the types that refresh.\n            if (16..=23).contains(&nal_type) {\n                return true;\n            }\n        }\n        index += start + 1;\n    }\n    false\n}"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/decode.rs",
+   "old": "        // Moved verbatim from the viewfinder: for AVC the *first* NAL decides, so an IDR\n        // behind its SPS is not marked. Kept as found; see the Phase 1 notes.\n        assert!(!is_keyframe(AVC_SPS_IDR));",
+   "new": "        // Pocket Studio TW: an IDR behind its SPS/PPS in the same unit is a\n        // keyframe; the first-NAL-only reading hid every such refresh point.\n        assert!(is_keyframe(AVC_SPS_IDR));\n        assert!(!is_keyframe(AVC_SPS_PPS));"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/decode.rs",
+   "old": "    pub fn push(&mut self, bytes: Vec<u8>) {\n        let keyframe = is_keyframe(&bytes);\n        dump_unit(&bytes);\n        self.pending.push(Unit { keyframe, bytes });\n    }",
+   "new": "    pub fn push(&mut self, bytes: Vec<u8>) {\n        let keyframe = is_keyframe(&bytes);\n        // Pocket Studio TW diagnostics: a Pocket 3 can stream SPS/PPS + P\n        // slices indefinitely with no IDR (it sends no regular keyframes),\n        // which looks exactly like a wedged decoder from the outside. Log\n        // every keyframe unit and the first few units' NAL types so the log\n        // alone distinguishes \"IDR never arrived\" from \"IDR arrived but did\n        // not decode\".\n        self.units_seen += 1;\n        if keyframe {\n            self.keyframes_seen += 1;\n            diagnostic(format_args!(\n                \"keyframe access unit #{} ({} bytes, nal types {:?})\",\n                self.units_seen,\n                bytes.len(),\n                nal_types(&bytes)\n            ));\n        } else if self.units_seen <= 3 {\n            diagnostic(format_args!(\n                \"access unit #{} ({} bytes, nal types {:?})\",\n                self.units_seen,\n                bytes.len(),\n                nal_types(&bytes)\n            ));\n        }\n        dump_unit(&bytes);\n        self.pending.push(Unit { keyframe, bytes });\n    }\n\n    /// Access units pushed since this decoder was built (diagnostics).\n    pub fn units_seen(&self) -> u64 {\n        self.units_seen\n    }\n\n    /// Keyframe access units among them (diagnostics).\n    pub fn keyframes_seen(&self) -> u64 {\n        self.keyframes_seen\n    }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/decode.rs",
+   "old": "pub struct LiveDecoder {\n    decoder: Option<Decoder>,\n    pending: Vec<Unit>,\n}",
+   "new": "pub struct LiveDecoder {\n    decoder: Option<Decoder>,\n    pending: Vec<Unit>,\n    units_seen: u64,\n    keyframes_seen: u64,\n}"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/decode.rs",
+   "old": "/// Whether this access unit can be decoded on its own.",
+   "new": "/// The NAL types in an access unit, for diagnostics (Pocket Studio TW).\n/// AVC types are `header & 0x1F`; for HEVC the same low bits are not the\n/// type, but the sequence still distinguishes parameter sets from slices\n/// when read next to the codec latch log.\nfn nal_types(access_unit: &[u8]) -> Vec<u8> {\n    let mut types = Vec::new();\n    let mut index = 0;\n    while index + 4 < access_unit.len() && types.len() < 12 {\n        let start = if access_unit[index..].starts_with(&[0, 0, 0, 1]) {\n            4\n        } else if access_unit[index..].starts_with(&[0, 0, 1]) {\n            3\n        } else {\n            index += 1;\n            continue;\n        };\n        types.push(access_unit[index + start] & 0x1F);\n        index += start + 1;\n    }\n    types\n}\n\n/// Whether this access unit can be decoded on its own.",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "    let mut live = LiveDecoder::new();\n    let mut throttle = StateThrottle::default();\n    let mut has_picture = false;",
+   "new": "    let mut live = LiveDecoder::new();\n    let mut throttle = StateThrottle::default();\n    let mut has_picture = false;\n    // Pocket Studio TW: a Pocket 3 sends no regular keyframes. Joining\n    // mid-GOP (station mode especially) can stream SPS/PPS + P slices\n    // forever with nothing decodable, and the session watchdog treats the\n    // flowing video as healthy, so nobody asks for a new GOP. Track the\n    // no-picture stretch here and re-send live-view enable (0x09/0xa8),\n    // which is what makes the camera cut a fresh IDR — the same recovery\n    // the phone shells run after ~5 s of P-frames with no picture.\n    let mut units_without_picture: u64 = 0;\n    let mut idr_requests: u32 = 0;\n    let mut last_idr_request: Option<Instant> = None;\n    let mut last_presented_note: Option<Instant> = None;",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "                FromCamera::Opened(address) => {\n                    crate::sharing::tap_opened(app, address);\n                    set_phase(snapshot, \"live-start\", Some(\"Waiting for live view\".into()))\n                }",
+   "new": "                FromCamera::Opened(address) => {\n                    crate::sharing::tap_opened(app, address);\n                    units_without_picture = 0;\n                    idr_requests = 0;\n                    last_idr_request = None;\n                    set_phase(snapshot, \"live-start\", Some(\"等待監看畫面\".into()))\n                }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "                    bytes_this_second += bytes.len();\n                    live.push(bytes);",
+   "new": "                    bytes_this_second += bytes.len();\n                    units_without_picture += 1;\n                    live.push(bytes);"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "            if produced > 0 {\n                has_picture = true;\n            }",
+   "new": "            if produced > 0 {\n                has_picture = true;\n                units_without_picture = 0;\n                idr_requests = 0;\n                // Tell the session a picture really reached the screen, so\n                // its watchdog can tell a frozen feed from a flowing one.\n                // Throttled: the command channel is shared with the ACK pump.\n                if last_presented_note.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {\n                    last_presented_note = Some(Instant::now());\n                    commander.note_presented();\n                }\n            } else if !has_picture\n                && units_without_picture >= 90\n                && idr_requests < 6\n                && last_idr_request.is_none_or(|at| at.elapsed() >= Duration::from_secs(5))\n            {\n                // ~3 s of access units and still no picture: almost\n                // certainly no IDR has arrived (see the state comment\n                // above). Ask the camera for a fresh GOP.\n                idr_requests += 1;\n                last_idr_request = Some(Instant::now());\n                diagnostic(format_args!(\n                    \"no decoded picture after {} access units ({} keyframes seen); \\\n                     re-sending live-view enable to request an IDR (attempt {})\",\n                    live.units_seen(),\n                    live.keyframes_seen(),\n                    idr_requests\n                ));\n                commander.send(opc_camera::Command::LiveViewEnable);\n            }"
   }
  ]
 }
