@@ -5807,6 +5807,46 @@
    "old": "    \"Win32_System_IO\",",
    "new": "    \"Win32_System_IO\",\n    \"Win32_System_LibraryLoader\",",
    "insert": true
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "  AUDIO: 'Audio Levels',",
+   "new": "  AUDIO: '音量表',"
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "interface PersistedAssists {\n  /** Live tool switches. LUT is armed by default (it is Auto → off for Rec.709 sources). */\n  on: Record<AssistTool, boolean>;\n  /** Playback tool switches (`playbackVisibleTools`). */",
+   "new": "interface PersistedAssists {\n  /** Live tool switches. LUT is armed by default (it is Auto → off for Rec.709 sources). */\n  on: Record<AssistTool, boolean>;\n  /** Pocket Studio TW one-time migration: audio meter default-on applied. */\n  audioMeterDefaulted?: boolean;\n  /** Playback tool switches (`playbackVisibleTools`). */"
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "  on: { ...allOff(), LUT: true },\n  playbackOn: { ...allOff(), LUT: true },",
+   "new": "  on: { ...allOff(), LUT: true, AUDIO: true },\n  audioMeterDefaulted: true,\n  playbackOn: { ...allOff(), LUT: true },"
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "      partialize: (s): PersistedAssists => ({\n        on: s.on,\n        playbackOn: s.playbackOn,",
+   "new": "      partialize: (s): PersistedAssists => ({\n        on: s.on,\n        audioMeterDefaulted: s.audioMeterDefaulted,\n        playbackOn: s.playbackOn,"
+  },
+  {
+   "file": "Apps/Mobile/src/state/assists.ts",
+   "old": "        return {\n          ...current,\n          on: { ...current.on, ...(p.on ?? {}) },",
+   "new": "        return {\n          ...current,\n          // Pocket Studio TW: turn the live audio meter on once for saves\n          // from before it defaulted on; the operator's toggle wins after.\n          on: { ...current.on, ...(p.on ?? {}), ...(p.audioMeterDefaulted ? {} : { AUDIO: true }) },\n          audioMeterDefaulted: true,"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistIcon.tsx",
+   "old": "  AUDIO: 'Audio',\n  GUIDES: 'Guides',",
+   "new": "  AUDIO: '音量',\n  GUIDES: 'Guides',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistMenus.tsx",
+   "old": "<SwitchRow title=\"Show dB values\" value={o.showDB}",
+   "new": "<SwitchRow title=\"顯示 dB 數值\" value={o.showDB}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/assists/AssistMenus.tsx",
+   "old": "options={(['Vertical', 'Horizontal'] as const).map((v) => ({ value: v, label: v }))}",
+   "new": "options={(['Vertical', 'Horizontal'] as const).map((v) => ({ value: v, label: v === 'Vertical' ? '直式' : '橫式' }))}"
   }
  ]
 }
