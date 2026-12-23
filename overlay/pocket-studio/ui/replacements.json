@@ -5770,6 +5770,37 @@
    "file": "Apps/Mobile/src/features/media/DeliverySheet.tsx",
    "old": "'Set up in Settings → Media'",
    "new": "'在設定 → 媒體中設定'"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
+   "old": "    IMFVirtualCamera, MFCreateVirtualCamera, MFShutdown, MFStartup,",
+   "new": "    IMFVirtualCamera, MFShutdown, MFStartup,"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
+   "old": "impl WinCamSink {",
+   "new": "/// `MFCreateVirtualCamera` arrived with Windows 11 22H2 (in\n/// `mfsensorgroup.dll`). It is resolved at runtime, never hard-imported:\n/// a static import makes the whole executable refuse to start on Windows 10\n/// with a \"entry point not found\" dialog, even for operators who never use\n/// the virtual camera. Pocket Studio TW must open on any Windows 10/11 PC;\n/// only this one feature is unavailable on older systems.\ntype CreateVirtualCameraFn = unsafe extern \"system\" fn(\n    i32,\n    i32,\n    i32,\n    *const u16,\n    *const u16,\n    *const core::ffi::c_void,\n    u32,\n    *mut *mut core::ffi::c_void,\n) -> i32;\n\nfn create_virtual_camera(name: &HSTRING, clsid: &HSTRING) -> Result<IMFVirtualCamera, Error> {\n    use windows::core::Interface as _;\n    #[link(name = \"kernel32\")]\n    extern \"system\" {\n        fn LoadLibraryW(name: *const u16) -> *mut core::ffi::c_void;\n        fn GetProcAddress(\n            module: *mut core::ffi::c_void,\n            name: *const u8,\n        ) -> *mut core::ffi::c_void;\n    }\n    let unsupported = || {\n        Error::Frame(\n            \"虛擬相機需要 Windows 11 22H2 以上，這台電腦不支援；監看與相機控制不受影響\"\n                .to_string(),\n        )\n    };\n    // Safety: the DLL name is NUL-terminated; the resolved function is the\n    // documented MFCreateVirtualCamera signature and the strings outlive it.\n    unsafe {\n        let dll: Vec<u16> = \"mfsensorgroup.dll\"\n            .encode_utf16()\n            .chain(Some(0))\n            .collect();\n        let module = LoadLibraryW(dll.as_ptr());\n        if module.is_null() {\n            return Err(unsupported());\n        }\n        let proc = GetProcAddress(module, b\"MFCreateVirtualCamera\\0\".as_ptr());\n        if proc.is_null() {\n            return Err(unsupported());\n        }\n        let create: CreateVirtualCameraFn = std::mem::transmute(proc);\n        let mut camera: *mut core::ffi::c_void = std::ptr::null_mut();\n        let hr = create(\n            MFVirtualCameraType_SoftwareCameraSource.0,\n            MFVirtualCameraLifetime_Session.0,\n            MFVirtualCameraAccess_CurrentUser.0,\n            name.as_ptr(),\n            clsid.as_ptr(),\n            std::ptr::null(),\n            0,\n            &mut camera,\n        );\n        if hr < 0 || camera.is_null() {\n            return Err(Error::Frame(format!(\n                \"虛擬相機無法啟動（HRESULT {hr:#010x}）\"\n            )));\n        }\n        Ok(IMFVirtualCamera::from_raw(camera))\n    }\n}\n\nimpl WinCamSink {",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
+   "old": "        // Safety: the strings outlive the call; categories may be empty.\n        let camera = unsafe {\n            MFCreateVirtualCamera(\n                MFVirtualCameraType_SoftwareCameraSource,\n                MFVirtualCameraLifetime_Session,\n                MFVirtualCameraAccess_CurrentUser,\n                PCWSTR(name.as_ptr()),\n                PCWSTR(clsid.as_ptr()),\n                None,\n            )\n            .and_then(|camera| {\n                camera.Start(None)?;\n                Ok(camera)\n            })\n        };",
+   "new": "        // Resolved at runtime (see create_virtual_camera): no hard import,\n        // so Windows 10 starts the app and only loses this feature.\n        let camera = create_virtual_camera(&name, &clsid).and_then(|camera| {\n            // Safety: the camera is ours to start.\n            unsafe { camera.Start(None)? };\n            Ok(camera)\n        });"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
+   "old": "                    \"the camera could not start ({}) — register opc_vcam_win.dll once with `regsvr32` as administrator, on Windows 11 22H2 or later\",",
+   "new": "                    \"虛擬相機無法啟動（{}）。此功能需要 Windows 11 22H2 以上；監看與相機控制不受影響\","
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-vcam/src/install.rs",
+   "old": "                \"needs Windows 11 22H2 or later — use the stream with OBS's virtual camera\",",
+   "new": "                \"虛擬相機需要 Windows 11 22H2 以上，這台電腦不支援；監看與相機控制不受影響，也可改用串流輸出到 OBS 虛擬相機\","
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/launch.rs",
+   "old": "                \"Pocket Monitor needs the Microsoft Edge WebView2 Runtime, which this PC does not \\\n                 have.\\n\\nInstall it from {WEBVIEW2_URL} (the installer of Pocket Monitor does this \\\n                 for you), then start Pocket Monitor again.\"",
+   "new": "                \"這台電腦缺少 Microsoft Edge WebView2 Runtime，Pocket Studio TW 需要它才能顯示介面。\\n\\n\\\n                 即將開啟官方下載頁：{WEBVIEW2_URL}\\n\\\n                 請下載並安裝「Evergreen Bootstrapper」（一般使用者安裝即可，不需要系統管理員），\\\n                 安裝完成後再重新開啟 Pocket Studio TW。\""
   }
  ]
 }

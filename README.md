@@ -10,7 +10,7 @@ Windows 電腦直接無線連 DJI Osmo Pocket 3，不靠手機：即時監看、
 2. 解壓縮 ZIP，雙擊 `pocket-monitor.exe`。
 3. 第一次使用先選連線方式——家用 Wi-Fi 或電腦熱點（相機連進來），在相機螢幕按配對確認；之後按「連線」一鍵自動找到相機。
 4. 程式未經數位簽章，Windows SmartScreen 可能跳警告，點「其他資訊 → 仍要執行」。
-5. 需要 Microsoft Edge WebView2 Runtime（Windows 11 內建）。
+5. 任何 Windows 10／11 x64 電腦都能開啟，不需要系統管理員或開發工具。需要 Microsoft Edge WebView2 Runtime（Windows 11 內建；Windows 10 若缺少，程式會顯示繁體中文說明並開啟官方下載頁）。虛擬相機功能需要 Windows 11 22H2 以上，舊系統上只停用該功能，監看與相機控制不受影響。
 
 ## 上游與授權
 

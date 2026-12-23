@@ -147,6 +147,37 @@ jobs:
             Write-Host "Copied DirectML.dll from $src into portable ZIP."
           }
 
+      # Pocket Studio TW must open on any Windows 10/11 x64 PC. The virtual
+      # camera API MFCreateVirtualCamera exists only on Windows 11 22H2+;
+      # as a hard import it stops the exe starting at all on Windows 10
+      # ("entry point not found"). It is runtime-resolved in the patch;
+      # prove the shipped exe carries no such import.
+      - name: Verify exe has no Windows-11-only hard imports
+        shell: pwsh
+        run: |
+          $dist = 'upstream/Apps/Desktop/dist/tauri'
+          $portable = Get-ChildItem $dist -Directory |
+            Where-Object { $_.Name -like 'PocketMonitor-*-windows-x64' } |
+            Select-Object -First 1
+          if (-not $portable) { throw "Portable folder not found in $dist" }
+          $exe = Get-ChildItem $portable.FullName -Filter '*.exe' |
+            Where-Object { $_.Name -notlike 'ffmpeg*' } |
+            Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $exe) { throw "App exe not found in $($portable.FullName)" }
+          $dumpbin = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Microsoft Visual Studio' `
+            -Recurse -Filter 'dumpbin.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*\Hostx64\x64\*' } |
+            Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe not found; cannot verify exe imports' }
+          $imports = & $dumpbin.FullName /imports $exe.FullName | Out-String
+          Write-Host "Checked imports of $($exe.Name)"
+          foreach ($banned in 'MFCreateVirtualCamera') {
+            if ($imports -match [regex]::Escape($banned)) {
+              throw "$banned is a hard import of $($exe.Name); Windows 10 would refuse to start it"
+            }
+            Write-Host "OK: no hard import of $banned"
+          }
+
       - name: Stage artifact (ZIP + SHA256 + Pocket Studio TW overlay)
         shell: pwsh
         run: |

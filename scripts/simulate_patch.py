@@ -137,7 +137,20 @@ def main() -> None:
         assert "配對相機" in pair and "Pair a camera" not in pair
         extras = (root / "Apps/Mobile/src/features/pairing/desktop/DesktopPairExtras.tsx").read_text(encoding="utf-8")
         assert "回到相機 Wi-Fi" in extras and ">忘記</Text>" in extras
+        # Any-PC startup: MFCreateVirtualCamera (Win11 22H2+) must be
+        # runtime-resolved, never hard-imported, or Windows 10 refuses to
+        # start the exe at all. WebView2-missing guidance is zh-TW.
+        win = (root / "Apps/Desktop/crates/opc-vcam/src/win.rs").read_text(encoding="utf-8")
+        assert "MFCreateVirtualCamera," not in win, "hard import of MFCreateVirtualCamera remains"
+        assert 'GetProcAddress(module, b"MFCreateVirtualCamera\\0".as_ptr())' in win
+        assert "虛擬相機需要 Windows 11 22H2 以上" in win
+        inst = (root / "Apps/Desktop/crates/opc-vcam/src/install.rs").read_text(encoding="utf-8")
+        assert "這台電腦不支援；監看與相機控制不受影響" in inst
+        launch = (root / "Apps/Desktop/crates/pm-desktop/src/launch.rs").read_text(encoding="utf-8")
+        assert "缺少 Microsoft Edge WebView2 Runtime" in launch
+        assert "Pocket Monitor needs the Microsoft Edge WebView2 Runtime" not in launch
         print("content checks: hero, zh home, album banner, brand, discovery, picker, picture OK")
+        print("content checks: Win10 startup (no MFCreateVirtualCamera hard import), zh WebView2 OK")
     print("SIMULATION OK")
 
 
