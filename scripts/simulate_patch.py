@@ -85,12 +85,21 @@ def main() -> None:
         print(f"second apply (idempotence): {applied2} applied, {skipped2} already present")
         assert applied2 == 0 and skipped2 == len(manifest["replacements"])
 
-        # CRLF variant: re-copy one file with CRLF endings, apply again.
+        # CRLF variant: re-copy files with CRLF endings, apply again. The
+        # Rust connect files are included: their anchors must survive a
+        # CRLF checkout exactly like the UI files.
         rel = "Apps/Mobile/src/features/pairing/CamerasScreen.tsx"
-        crlf = (SNAPSHOT / rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-        (root / rel).write_bytes(crlf)
+        crlf_files = [
+            rel,
+            "Apps/Desktop/crates/pm-desktop/src/station.rs",
+            "Apps/Desktop/crates/pm-desktop/src/connect.rs",
+            "Apps/Desktop/crates/pm-controller/src/link.rs",
+        ]
+        for crlf_rel in crlf_files:
+            crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            (root / crlf_rel).write_bytes(crlf)
         applied3, _ = apply_manifest(root, manifest)
-        print(f"CRLF re-apply of {rel}: {applied3} replacements applied")
+        print(f"CRLF re-apply of {len(crlf_files)} files: {applied3} replacements applied")
         assert applied3 > 0
 
         home = (root / rel).read_text(encoding="utf-8")
@@ -149,8 +158,35 @@ def main() -> None:
         launch = (root / "Apps/Desktop/crates/pm-desktop/src/launch.rs").read_text(encoding="utf-8")
         assert "缺少 Microsoft Edge WebView2 Runtime" in launch
         assert "Pocket Monitor needs the Microsoft Edge WebView2 Runtime" not in launch
+        # Run #34 single-flight: one connect activity owns the camera.
+        # Manual connects preempt saved-home discovery; duplicates are
+        # refused in zh-TW; one BLE listener; log lines cannot interleave;
+        # identity exchanges log command ids and recover late replies.
+        for needle in ("ALREADY_CONNECTING", "相機正在連線中，請稍候，不要重複按連線。",
+                       "pub fn acquire_manual", "pub fn acquire_discovery",
+                       "discovery superseded by a manual connect",
+                       "ble exchange: request cmd=", "ble exchange: timeout cmd=",
+                       "recovered identity reply cmd=07/07",
+                       "provision attempt {attempt}/3"):
+            assert needle in station, f"station.rs missing {needle}"
+        assert station.count("if superseded(round)") >= 6, \
+            "discovery must checkpoint between probe stages"
+        for needle in ('acquire_manual("station_join")', 'acquire_manual("ble_pair")',
+                       'acquire_manual("station_reset")',
+                       'acquire_manual("camera_open station")',
+                       "error == station::ALREADY_CONNECTING",
+                       "fn stop_listener", "listener_generation",
+                       "stale notification listener",
+                       "closing the previous BLE session first"):
+            assert needle in backend, f"connect.rs missing {needle}"
+        link = (root / "Apps/Desktop/crates/pm-controller/src/link.rs").read_text(encoding="utf-8")
+        assert "static LOG_LOCK" in link and "file.write_all(line.as_bytes())" in link, \
+            "log writes must be one write_all under a process-wide lock"
+        assert 'writeln!(file, "link:' not in link, \
+            "link log must go through the locked log_line"
         print("content checks: hero, zh home, album banner, brand, discovery, picker, picture OK")
         print("content checks: Win10 startup (no MFCreateVirtualCamera hard import), zh WebView2 OK")
+        print("content checks: single-flight gate, BLE listener ownership, log lock, identity cmd logging OK")
     print("SIMULATION OK")
 
 

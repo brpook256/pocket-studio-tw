@@ -14,7 +14,7 @@ Windows 電腦直接無線連 DJI Osmo Pocket 3，不靠手機：即時監看、
 
 ## 上游與授權
 
-- 監看／控制核心：[Pocket Monitor](https://github.com/fav-devs/Pocket-Monitor)（Apache License 2.0），建置時 clone 固定 commit 並保留其 LICENSE／NOTICE／THIRD-PARTY-NOTICES。我們對上游的修改（見 `scripts/patch-upstream.ps1` 與 `overlay/pocket-studio/ui/replacements.json`，在此標示）：建置腳本的 MSVC 路徑搜尋放寬；前端首頁加入一鍵連線卡（`OneClickHero.tsx`，自製），只連已儲存的 station／熱點相機；首次設定只提供家用 Wi-Fi 與電腦熱點兩種 station 連法；桌面後端連上相機 SoftAP 的兩個入口改為直接拒絕，電腦不會加入相機自己的 Wi-Fi；首頁／連線／側邊欄／相簿介面文字改為繁體中文；品牌名稱改為 Pocket Studio TW；相簿頁加上「相簿下載即將推出」提示。監看畫面版面沿用上游既有的 Mimo 式設計。
+- 監看／控制核心：[Pocket Monitor](https://github.com/fav-devs/Pocket-Monitor)（Apache License 2.0），建置時 clone 固定 commit 並保留其 LICENSE／NOTICE／THIRD-PARTY-NOTICES。我們對上游的修改（見 `scripts/patch-upstream.ps1` 與 `overlay/pocket-studio/ui/replacements.json`，在此標示）：建置腳本的 MSVC 路徑搜尋放寬；前端首頁加入一鍵連線卡（`OneClickHero.tsx`，自製），只連已儲存的 station／熱點相機；首次設定只提供家用 Wi-Fi 與電腦熱點兩種 station 連法；桌面後端連上相機 SoftAP 的兩個入口改為直接拒絕，電腦不會加入相機自己的 Wi-Fi；連線採 single-flight：手動連線會先停止背景的已儲存相機搜尋，同一時間只有一個搜尋／藍牙配對在進行，重複按連線會直接提示正在連線中；首頁／連線／側邊欄／相簿介面文字改為繁體中文；品牌名稱改為 Pocket Studio TW；相簿頁加上「相簿下載即將推出」提示。監看畫面版面沿用上游既有的 Mimo 式設計。
 - 媒體下載協定參考：[Osmosis](https://github.com/KonradIT/osmosis)（MIT License），只借協定理解，不複製其程式碼。
 - FFmpeg：BtbN 的 LGPL shared build（不含 GPL／nonfree 元件），授權檔隨 ZIP 附上。
 - 本專案與 SZ DJI Technology Co., Ltd. 無關，未獲其背書。「DJI」「Osmo」「Mimo」為其商標，僅作識別用途。介面圖示與配色為自製，不使用 DJI 素材。
