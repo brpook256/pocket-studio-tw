@@ -118,17 +118,26 @@ jobs:
         shell: pwsh
         working-directory: upstream/Apps/Desktop
         run: |
-          ./build-tauri-release-assets.ps1 -PortableOnly 2>&1 |
-            Tee-Object -FilePath "$env:RUNNER_TEMP\build.log"
-          if ($LASTEXITCODE -ne 0) {
-            # Surface the first compiler errors as annotations so a failed
-            # build is diagnosable without downloading the full log.
-            Get-Content "$env:RUNNER_TEMP\build.log" -Tail 25 |
-              ForEach-Object {
-                $line = $_.Trim()
-                if ($line) { Write-Host "::error::$line" }
-              }
-            exit $LASTEXITCODE
+          $failed = $false
+          try {
+            ./build-tauri-release-assets.ps1 -PortableOnly 2>&1 |
+              Tee-Object -FilePath "$env:RUNNER_TEMP\build.log"
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          } catch {
+            $failed = $true
+            Write-Host "::error::build script threw: $($_.Exception.Message)"
+          }
+          if ($failed) {
+            # Surface the log tail as annotations so a failed build is
+            # diagnosable without downloading the full log.
+            if (Test-Path "$env:RUNNER_TEMP\build.log") {
+              Get-Content "$env:RUNNER_TEMP\build.log" -Tail 25 |
+                ForEach-Object {
+                  $line = $_.Trim()
+                  if ($line) { Write-Host "::error::$line" }
+                }
+            }
+            exit 1
           }
 
       # With the deeper OUT_DIR layout DirectML.dll lands in
