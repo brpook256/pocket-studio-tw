@@ -5847,6 +5847,186 @@
    "file": "Apps/Mobile/src/features/assists/AssistMenus.tsx",
    "old": "options={(['Vertical', 'Horizontal'] as const).map((v) => ({ value: v, label: v }))}",
    "new": "options={(['Vertical', 'Horizontal'] as const).map((v) => ({ value: v, label: v === 'Vertical' ? '直式' : '橫式' }))}"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "    in_playback: bool,\n    /// The library (or the player) is on screen.\n    open: bool,",
+   "new": "    in_playback: bool,\n    /// Last AppPresence heartbeat while the library is open (Pocket Studio\n    /// TW: playback, and with it the camera HTTP media server, drops about\n    /// a second after the announcements stop, so listing alone is not\n    /// enough to play or download afterwards in station mode).\n    presence_at: f64,\n    /// The library (or the player) is on screen.\n    open: bool,"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            in_playback: false,\n            open: false,",
+   "new": "            in_playback: false,\n            presence_at: 0.0,\n            open: false,"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            tick_browse(&mut inner, now, &mut commands, &mut events);\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);",
+   "new": "            tick_browse(&mut inner, now, &mut commands, &mut events);\n            if inner.open && inner.resume.is_none() && now - inner.presence_at >= 0.8 {\n                inner.presence_at = now;\n                commands.push(Command::AppPresence);\n            }\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "    pub fn play(&self, id: &str) -> Result<(), String> {\n        let file = self.file(id)?;\n        let mut inner = self.inner.lock().map_err(|e| e.to_string())?;\n        inner.open = true;",
+   "new": "    pub fn play(&self, id: &str) -> Result<(), String> {\n        let file = self.file(id)?;\n        let now = self.now();\n        let mut inner = self.inner.lock().map_err(|e| e.to_string())?;\n        inner.open = true;\n        if !inner.in_playback && inner.browse.is_none() {\n            inner.start_browse(now);\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "    pub fn view(&self, id: &str) -> Result<(), String> {\n        let file = self.file(id)?;\n        let mut inner = self.inner.lock().map_err(|e| e.to_string())?;\n        inner.open = true;",
+   "new": "    pub fn view(&self, id: &str) -> Result<(), String> {\n        let file = self.file(id)?;\n        let now = self.now();\n        let mut inner = self.inner.lock().map_err(|e| e.to_string())?;\n        inner.open = true;\n        if !inner.in_playback && inner.browse.is_none() {\n            inner.start_browse(now);\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            return Ok(());\n        }\n        inner.worker().ask(MediaJob::Original(file));\n        Ok(())\n    }\n\n    /// `media_sidecar`",
+   "new": "            return Ok(());\n        }\n        inner.open = true;\n        if !inner.in_playback && inner.browse.is_none() {\n            let now = self.now();\n            inner.start_browse(now);\n        }\n        inner.worker().ask(MediaJob::Original(file));\n        Ok(())\n    }\n\n    /// `media_sidecar`"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "                log_line(\"media\", format_args!(\"fetch failed: {reason}\"));\n                if let Ok(value) = serde_json::to_value(FailedPayload { id: path, reason }) {",
+   "new": "                log_line(\"media\", format_args!(\"fetch failed: {reason}\"));\n                let reason = if reason.contains(\"10061\") || reason.contains(\"refused\") {\n                    \"相機的媒體服務沒有回應。請確認相機已開機、與電腦在同一個 Wi-Fi，再按重新整理後重試。\".to_string()\n                } else if reason.contains(\"timed out\") || reason.contains(\"timeout\") {\n                    \"連線逾時。請確認相機與電腦在同一個 Wi-Fi、訊號良好，再重試。\".to_string()\n                } else {\n                    \"讀取相機檔案失敗（原因已寫入記錄）。請重新整理相簿後再試一次。\".to_string()\n                };\n                if let Ok(value) = serde_json::to_value(FailedPayload { id: path, reason }) {"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/http.rs",
+   "old": "    pub fn get(&self, storage: i64, path: &str) -> Result<Vec<u8>, HttpError> {\n        let response = self\n            .agent\n            .get(&model::path_url(storage, path))\n            .set(\"Accept\", \"*/*\")\n            .call()\n            .map_err(|error| HttpError(error.to_string()))?;",
+   "new": "    pub fn get(&self, storage: i64, path: &str) -> Result<Vec<u8>, HttpError> {\n        // Pocket Studio TW: in station mode the camera HTTP server only\n        // listens while playback is held open; right after entering the\n        // album it may refuse for a few seconds, so retry briefly.\n        let mut attempt = 0;\n        let response = loop {\n            match self\n                .agent\n                .get(&model::path_url(storage, path))\n                .set(\"Accept\", \"*/*\")\n                .call()\n            {\n                Ok(response) => break response,\n                Err(error) => {\n                    attempt += 1;\n                    let text = error.to_string();\n                    if attempt >= 8 || !(text.contains(\"10061\") || text.contains(\"refused\") || text.contains(\"timed out\")) {\n                        return Err(HttpError(text));\n                    }\n                    std::thread::sleep(Duration::from_secs(1));\n                }\n            }\n        };"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/http.rs",
+   "old": "        for storage in memo.order(file, path) {\n            let response = match self\n                .agent\n                .get(&model::path_url(storage, path))\n                .set(\"Accept\", \"*/*\")\n                .call()\n            {\n                Ok(response) => response,\n                Err(error) => {\n                    last = HttpError(error.to_string());\n                    continue;\n                }\n            };",
+   "new": "        for storage in memo.order(file, path) {\n            let mut attempt = 0;\n            let response = loop {\n                match self\n                    .agent\n                    .get(&model::path_url(storage, path))\n                    .set(\"Accept\", \"*/*\")\n                    .call()\n                {\n                    Ok(response) => break Some(response),\n                    Err(error) => {\n                        attempt += 1;\n                        let text = error.to_string();\n                        last = HttpError(text.clone());\n                        if attempt >= 8 || !(text.contains(\"10061\") || text.contains(\"refused\") || text.contains(\"timed out\")) {\n                            break None;\n                        }\n                        std::thread::sleep(Duration::from_secs(1));\n                    }\n                }\n            };\n            let Some(response) = response else { continue };"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "title={pick ? 'Move to shoot' : 'Shoots'}",
+   "new": "title={pick ? '移到拍攝專案' : '拍攝專案'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<Row title=\"No shoot\" selected={pickedId === null}",
+   "new": "<Row title=\"無專案\" selected={pickedId === null}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "title={shoot ? shoot.name : 'No shoot'}",
+   "new": "title={shoot ? shoot.name : '無專案'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "placeholder=\"New tag\" accessibilityLabel=\"New tag\"",
+   "new": "placeholder=\"新標籤\" accessibilityLabel=\"新標籤\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<Button title=\"Add\" variant=\"secondary\" onPress={add}",
+   "new": "<Button title=\"新增\" variant=\"secondary\" onPress={add}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "title={items.length === 1 ? 'Tags' : `Tags · ${items.length} clips`}",
+   "new": "title={items.length === 1 ? '標籤' : `標籤 · ${items.length} 支影片`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "title={`Add marker at ${markerClock(position)}`}",
+   "new": "title={`在 ${markerClock(position)} 新增標記`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "title={markers.length ? `Markers · ${markers.length}` : 'Markers'}",
+   "new": "title={markers.length ? `標記 · ${markers.length}` : '標記'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<FieldSection title=\"Tags\">",
+   "new": "<FieldSection title=\"標籤\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<FieldSection title=\"Notes\">",
+   "new": "<FieldSection title=\"備註\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "placeholder=\"Notes\" accessibilityLabel=\"Notes\"",
+   "new": "placeholder=\"備註\" accessibilityLabel=\"備註\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<FieldSection title=\"Shoot\">",
+   "new": "<FieldSection title=\"拍攝專案\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<FieldSection title=\"Label\">",
+   "new": "<FieldSection title=\"名稱\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<FieldSection title=\"Tag\">",
+   "new": "<FieldSection title=\"標籤\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
+   "old": "<FieldSection title=\"Colour\">",
+   "new": "<FieldSection title=\"顏色\">"
+  },
+  {
+   "file": "Apps/Mobile/src/core/markers/model.ts",
+   "old": "export const BUILT_IN_TAGS = ['Good', 'Bad', 'Hook', 'B-roll', 'Retake'] as const;",
+   "new": "export const BUILT_IN_TAGS = ['好', '不好', '亮點', '空鏡', '重拍'] as const;"
+  },
+  {
+   "file": "Apps/Mobile/src/core/markers/model.ts",
+   "old": "const TAG_COLOR: Record<string, MarkerColor> = { good: 'green', bad: 'red', hook: 'yellow', 'b-roll': 'cyan', retake: 'purple' };",
+   "new": "const TAG_COLOR: Record<string, MarkerColor> = { good: 'green', bad: 'red', hook: 'yellow', 'b-roll': 'cyan', retake: 'purple', '好': 'green', '不好': 'red', '亮點': 'yellow', '空鏡': 'cyan', '重拍': 'purple' };"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/command.rs",
+   "old": "                    .or_else(|| matching.first().copied().filter(|_| fps.is_none()));\n                let Some((resolution, frame_rate)) = pick else {\n                    return refuse(\"THE CAMERA DOES NOT OFFER THAT FORMAT\");\n                };\n                out.push(Command::SetVideoFormat {\n",
+   "new": "                    .or_else(|| matching.first().copied().filter(|_| fps.is_none()));\n                // Pocket Studio TW: when the picker list comes back empty\n                // or unmatched (shooting-mode byte not recognised), the\n                // fps drum silently snapped back. Fall back to the\n                // camera's current resolution code with the requested\n                // rate code; the body itself accepts or refuses on wire.\n                let pick = pick.or_else(|| {\n                    let rate = match want_fps? {\n                        24 => 0x01,\n                        25 => 0x02,\n                        30 => 0x03,\n                        48 => 0x04,\n                        50 => 0x05,\n                        60 => 0x06,\n                        120 => 0x07,\n                        240 => 0x08,\n                        100 => 0x0A,\n                        96 => 0x0B,\n                        200 => 0x13,\n                        15 => 0x1D,\n                        _ => return None,\n                    };\n                    status.video_resolution.map(|res| (res, rate))\n                });\n                let Some((resolution, frame_rate)) = pick else {\n                    return refuse(\"THE CAMERA DOES NOT OFFER THAT FORMAT\");\n                };\n                out.push(Command::SetVideoFormat {\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "use pm_controller::link::{diagnostic, FromCamera, Link, LinkCommander};",
+   "new": "use pm_controller::link::{diagnostic, log_line, FromCamera, Link, LinkCommander};"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+   "old": "        let policy = zoom::policy();\n        let plan = command::plan(\n            call,\n            command::Context {\n                status: &snapshot.status,\n                model_id: snapshot.model_id,\n                tracking: false,\n                zoom: policy.as_ref(),\n            },\n        )?;\n        self.carry_out(plan);",
+   "new": "        let policy = zoom::policy();\n        let plan = command::plan(\n            call,\n            command::Context {\n                status: &snapshot.status,\n                model_id: snapshot.model_id,\n                tracking: false,\n                zoom: policy.as_ref(),\n            },\n        );\n        match &plan {\n            Ok(plan) => log_line(\n                \"command\",\n                format_args!(\"{call:?} -> {:?}\", plan.now),\n            ),\n            Err(refused) => log_line(\n                \"command\",\n                format_args!(\"{call:?} refused: {}\", refused.0),\n            ),\n        }\n        self.carry_out(plan?);"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "export function FormatSheet({ s, locked }: { s: CameraState; locked: boolean }) {\n  const styles = useThemedStyles(createStyles);\n  const { control } = useCameraSession();\n  const write = useWrite();\n  const f = s.format;\n  const optIndex = Math.max(0, f.options.findIndex((o) => o.resolution === f.resolution));",
+   "new": "export function FormatSheet({ s, locked }: { s: CameraState; locked: boolean }) {\n  const styles = useThemedStyles(createStyles);\n  const { control } = useCameraSession();\n  const write = useWrite();\n  const f = s.format;\n  // Pocket Studio TW: hold the chosen fps locally until the camera\n  // reports it back (or 4 s pass), so the drum does not snap back to\n  // the old rate while the SET is in flight.\n  const [pendingFps, setPendingFps] = useState<number | null>(null);\n  useEffect(() => {\n    if (pendingFps != null && f.fps === pendingFps) setPendingFps(null);\n  }, [f.fps, pendingFps]);\n  useEffect(() => {\n    if (pendingFps == null) return;\n    const timer = setTimeout(() => setPendingFps(null), 4000);\n    return () => clearTimeout(timer);\n  }, [pendingFps]);\n  const optIndex = Math.max(0, f.options.findIndex((o) => o.resolution === f.resolution));"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "        options={fpsList.map(String)}\n        index={nearestIndex(fpsList, f.fps)}\n        onChange={(i) => write(control.setFormat({ fps: fpsList[i] }))}",
+   "new": "        options={fpsList.map(String)}\n        index={nearestIndex(fpsList, pendingFps ?? f.fps)}\n        onChange={(i) => {\n          setPendingFps(fpsList[i]);\n          write(control.setFormat({ resolution: f.resolution, fps: fpsList[i] }));\n        }}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "<PanelHeading>Resolution</PanelHeading>",
+   "new": "<PanelHeading>解析度</PanelHeading>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "<PanelHeading>Frame rate</PanelHeading>",
+   "new": "<PanelHeading>幀率</PanelHeading>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "<PanelHeading>Codec</PanelHeading>",
+   "new": "<PanelHeading>編碼</PanelHeading>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "<PanelHeading>Bitrate</PanelHeading>",
+   "new": "<PanelHeading>位元率</PanelHeading>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "import { useEffect, type ReactNode } from 'react';",
+   "new": "import { useEffect, useState, type ReactNode } from 'react';"
   }
  ]
 }
