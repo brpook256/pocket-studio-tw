@@ -5785,7 +5785,7 @@
   {
    "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
    "old": "        // Safety: the strings outlive the call; categories may be empty.\n        let camera = unsafe {\n            MFCreateVirtualCamera(\n                MFVirtualCameraType_SoftwareCameraSource,\n                MFVirtualCameraLifetime_Session,\n                MFVirtualCameraAccess_CurrentUser,\n                PCWSTR(name.as_ptr()),\n                PCWSTR(clsid.as_ptr()),\n                None,\n            )\n            .and_then(|camera| {\n                camera.Start(None)?;\n                Ok(camera)\n            })\n        };",
-   "new": "        // Resolved at runtime (see create_virtual_camera): no hard import,\n        // so Windows 10 starts the app and only loses this feature.\n        let camera = create_virtual_camera(&name, &clsid).and_then(|camera| {\n            // Safety: the camera is ours to start.\n            unsafe { camera.Start(None)? };\n            Ok(camera)\n        });"
+   "new": "        // Resolved at runtime (see create_virtual_camera): no hard import,\n        // so Windows 10 starts the app and only loses this feature.\n        let camera = create_virtual_camera(&name, &clsid).and_then(|camera| {\n            // Safety: the camera is ours to start.\n            unsafe { camera.Start(None).map_err(com)? };\n            Ok(camera)\n        });"
   },
   {
    "file": "Apps/Desktop/crates/opc-vcam/src/win.rs",
