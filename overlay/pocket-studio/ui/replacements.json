@@ -2208,6 +2208,271 @@
    "file": "Apps/Desktop/crates/pm-controller/src/command.rs",
    "old": "                return refuse(\"FRAME TOO SMALL\");",
    "new": "                return refuse(\"框選範圍太小\");"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Back to camera settings\"",
+   "new": "\"返回相機設定\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Wind noise reduction\"",
+   "new": "\"風切聲抑制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Overexposure alert\"",
+   "new": "\"過曝警告\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Directional audio\"",
+   "new": "\"指向性收音\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Timecode display\"",
+   "new": "\"時間碼顯示\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"White balance\"",
+   "new": "\"白平衡\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Vocal boost\"",
+   "new": "\"人聲強化\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Focus mode\"",
+   "new": "\"對焦模式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Continuous'",
+   "new": "'連續對焦'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Histogram\"",
+   "new": "\"直方圖\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Channel\"",
+   "new": "\"聲道\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Picture\"",
+   "new": "\"畫面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Single'",
+   "new": "'單次對焦'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Manual'",
+   "new": "'手動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Stereo'",
+   "new": "'立體聲'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Gimbal'",
+   "new": "'雲台'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Shoot\"",
+   "new": "\"拍攝\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Color\"",
+   "new": "\"色彩\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Video'",
+   "new": "'影片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Photo'",
+   "new": "'拍照'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'None'",
+   "new": "'無'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "\"Grid\"",
+   "new": "\"格線\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Mono'",
+   "new": "'單聲道'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'Off'",
+   "new": "'關'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "'On'",
+   "new": "'開'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "\"White balance preset\"",
+   "new": "\"白平衡預設\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "\"White balance mode\"",
+   "new": "\"白平衡模式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "\"Shooting mode\"",
+   "new": "\"拍攝模式\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "\"Resolution\"",
+   "new": "\"解析度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "\"Frame rate\"",
+   "new": "\"幀率\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "'Exposure'",
+   "new": "'曝光'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "'Normal'",
+   "new": "'標準'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": ">Color<",
+   "new": ">色彩<"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "\"Codec\"",
+   "new": "\"編碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureReadout.tsx",
+   "old": "'Manual'",
+   "new": "'手動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureReadout.tsx",
+   "old": "'Audio'",
+   "new": "'音訊'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureReadout.tsx",
+   "old": "'Focus'",
+   "new": "'對焦'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureReadout.tsx",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/panel/kit.tsx",
+   "old": "\"Resolution\"",
+   "new": "\"解析度\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/panel/kit.tsx",
+   "old": "\"Shutter\"",
+   "new": "\"快門\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/panel/kit.tsx",
+   "old": "\"Video\"",
+   "new": "\"影片\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Hyperlapse'",
+   "new": "'移動縮時'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Timelapse'",
+   "new": "'縮時攝影'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Panorama'",
+   "new": "'全景'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Normal'",
+   "new": "'標準'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Stereo'",
+   "new": "'立體聲'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Video'",
+   "new": "'影片'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Photo'",
+   "new": "'拍照'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Night'",
+   "new": "'夜景'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Auto'",
+   "new": "'自動'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Mono'",
+   "new": "'單聲道'"
   }
  ]
 }
