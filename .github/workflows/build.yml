@@ -131,11 +131,20 @@ jobs:
             # Surface the log tail as annotations so a failed build is
             # diagnosable without downloading the full log.
             if (Test-Path "$env:RUNNER_TEMP\build.log") {
-              Get-Content "$env:RUNNER_TEMP\build.log" -Tail 25 |
+              $log = Get-Content "$env:RUNNER_TEMP\build.log"
+              $log | Select-String -Pattern '^error' -Context 0,12 |
+                Select-Object -First 3 |
                 ForEach-Object {
-                  $line = $_.Trim()
-                  if ($line) { Write-Host "::error::$line" }
+                  Write-Host "::error::$($_.Line.Trim())"
+                  $_.Context.PostContext | ForEach-Object {
+                    $line = $_.Trim()
+                    if ($line) { Write-Host "::error::$line" }
+                  }
                 }
+              $log | Select-Object -Last 10 | ForEach-Object {
+                $line = $_.Trim()
+                if ($line) { Write-Host "::error::$line" }
+              }
             }
             exit 1
           }
