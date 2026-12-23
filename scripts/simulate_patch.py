@@ -94,6 +94,11 @@ def main() -> None:
             "Apps/Desktop/crates/pm-desktop/src/station.rs",
             "Apps/Desktop/crates/pm-desktop/src/connect.rs",
             "Apps/Desktop/crates/pm-controller/src/link.rs",
+            # Run #36 white-window fix anchors must survive CRLF too.
+            "Apps/Desktop/crates/pm-desktop/src/glass.rs",
+            "Apps/Desktop/crates/pm-desktop/src/picture.rs",
+            "Apps/Desktop/crates/pm-desktop/src/main.rs",
+            "Apps/Desktop/crates/pm-surface/src/lib.rs",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -187,6 +192,34 @@ def main() -> None:
         print("content checks: hero, zh home, album banner, brand, discovery, picker, picture OK")
         print("content checks: Win10 startup (no MFCreateVirtualCamera hard import), zh WebView2 OK")
         print("content checks: single-flight gate, BLE listener ownership, log lock, identity cmd logging OK")
+        # Run #36 white window: Mica (designed for the slid child HWND)
+        # must stay off on Windows in TopLevel host mode, the picture
+        # inset must be forced to 0, and layout/resize/watchdog logging
+        # must exist so a dead web UI is distinguishable from a missing
+        # hole. The child host (opt-in) gets a black brush and re-asserts
+        # HWND_BOTTOM so it can never cover WebView2.
+        glass = (root / "Apps/Desktop/crates/pm-desktop/src/glass.rs").read_text(encoding="utf-8")
+        for needle in ("pub fn mica_enabled", "PM_ENABLE_MICA",
+                       'cfg!(windows) && !mica_enabled()',
+                       "let want_mica = request.on && super::mica_enabled();",
+                       "mica disabled on Windows (Pocket Studio TW), picture inset 0 px",
+                       "caps material="):
+            assert needle in glass, f"glass.rs missing {needle}"
+        assert "if request.on {\n                    // Safety: the live top-level" not in glass, \
+            "material() must not apply Mica on request alone"
+        picture = (root / "Apps/Desktop/crates/pm-desktop/src/picture.rs").read_text(encoding="utf-8")
+        for needle in ("layout hole css=", "layout hole=none",
+                       "watchdog: presenting decoded video for 20s",
+                       "hole_missing_since", "介面未回應"):
+            assert needle in picture, f"picture.rs missing {needle}"
+        main = (root / "Apps/Desktop/crates/pm-desktop/src/main.rs").read_text(encoding="utf-8")
+        for needle in ("layout request rect=", "resized {}x{} maximised="):
+            assert needle in main, f"main.rs missing {needle}"
+        assert "BLACK_BRUSH" in surface and "leading_inset: std::sync::atomic::AtomicU32" in surface
+        assert surface.count("HWND_BOTTOM") >= 3, \
+            "child picture HWND must re-assert HWND_BOTTOM on attach/resize/inset"
+        assert "SWP_NOZORDER" not in surface, "stale z-order trust must be gone"
+        print("content checks: mica off on Windows, inset 0, layout/resize/watchdog log, black child brush + HWND_BOTTOM OK")
     print("SIMULATION OK")
 
 
