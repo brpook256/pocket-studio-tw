@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-station-wifi-scan"
+description = "Enables the station_wifi_scan command without any pre-configured scope."
+commands.allow = ["station_wifi_scan"]
+
+[[permission]]
+identifier = "deny-station-wifi-scan"
+description = "Denies the station_wifi_scan command without any pre-configured scope."
+commands.deny = ["station_wifi_scan"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-prefs-reset-defaults"
+description = "Enables the prefs_reset_defaults command without any pre-configured scope."
+commands.allow = ["prefs_reset_defaults"]
+
+[[permission]]
+identifier = "deny-prefs-reset-defaults"
+description = "Denies the prefs_reset_defaults command without any pre-configured scope."
+commands.deny = ["prefs_reset_defaults"]
