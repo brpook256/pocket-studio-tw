@@ -910,7 +910,7 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
    "old": "pub const NOT_FOUND: &str = \"The camera joined, but this PC could not find it on the network \\\n    after 45 seconds. Check that both are on the same Wi-Fi and that the router does not \\\n    isolate its clients, and that no other app is connected to the camera, then try again.\";",
-   "new": "pub const NOT_FOUND: &str = \"相機已連上 Wi-Fi，但這台電腦在 45 秒內找不到它。\\\n    請確認電腦與相機在同一個 Wi-Fi、路由器沒有開啟用戶端隔離，\\\n    而且沒有其他程式正連著相機，然後再試一次。\";"
+   "new": "pub const NOT_FOUND: &str = \"相機已連上 Wi-Fi，但這台電腦在 120 秒內找不到它。\\\n    請確認電腦與相機在同一個 Wi-Fi、路由器沒有開啟用戶端隔離，\\\n    而且沒有其他程式正連著相機，然後再試一次。\";"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
@@ -2473,6 +2473,21 @@
    "file": "Apps/Mobile/src/features/live/format.ts",
    "old": "'Mono'",
    "new": "'單聲道'"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
+   "old": "const SEARCH_FOR: Duration = Duration::from_secs(45);",
+   "new": "// Pocket Studio TW: 120 s, not 45. After a camera power-off/reboot it may\n// still be rejoining Wi-Fi or get a new DHCP address; reconnect discovery\n// must outlast that, with full-subnet rounds (not only the last address).\nconst SEARCH_FOR: Duration = Duration::from_secs(120);"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
+   "old": "    loop {\n        round += 1;\n        if let Some(found) = search_once(identity, last, round) {",
+   "new": "    loop {\n        round += 1;\n        log(format_args!(\n            \"discovery round {round} starting at {:.0}s (budget {}s)\",\n            started.elapsed().as_secs_f64(),\n            SEARCH_FOR.as_secs()\n        ));\n        if let Some(found) = search_once(identity, last, round) {"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
+   "old": "        std::thread::sleep(Duration::from_secs(2));\n    }\n}",
+   "new": "        std::thread::sleep(Duration::from_secs(1));\n    }\n}"
   }
  ]
 }
