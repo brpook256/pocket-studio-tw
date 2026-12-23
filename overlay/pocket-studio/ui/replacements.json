@@ -6027,6 +6027,31 @@
    "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
    "old": "import { useEffect, type ReactNode } from 'react';",
    "new": "import { useEffect, useState, type ReactNode } from 'react';"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/gallery.ts",
+   "old": "  all: 'All',\n  video: 'Videos',\n  photo: 'Photos',\n  favorites: 'Favorites',",
+   "new": "  all: '全部',\n  video: '影片',\n  photo: '照片',\n  favorites: '收藏',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/format.ts",
+   "old": "  if (key === dayKey(now)) return 'Today';\n  if (key === dayKey(now - 86_400_000)) return 'Yesterday';",
+   "new": "  if (key === dayKey(now)) return '今天';\n  if (key === dayKey(now - 86_400_000)) return '昨天';"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/format.ts",
+   "old": "  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];\n  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];\n  return `${weekday} ${d.getDate()} ${month} ${d.getFullYear()}`;",
+   "new": "  const weekday = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'][d.getDay()];\n  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`;"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "`${storageReadout(freeMb, totalMb)} free`",
+   "new": "`可用 ${storageReadout(freeMb, totalMb)}`"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+   "old": "const count = `${model.entries.length} item${model.entries.length === 1 ? '' : 's'}`;",
+   "new": "const count = `${model.entries.length} 個項目`;"
   }
  ]
 }
