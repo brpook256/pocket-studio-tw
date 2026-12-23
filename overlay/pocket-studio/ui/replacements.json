@@ -6273,6 +6273,18 @@
    "old": "      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}",
    "new": "      <PanelHeading>PTZ 記憶點</PanelHeading>\n      <View style={styles.pad}>\n        <GimbalPresets />\n      </View>\n      <PanelRow\n        testID=\"monitor.gimbal.blackMarker\"\n        icon={Target02Icon}\n        title=\"黑畫面標記\"\n        onPress={recording ? () => void blackMarker() : undefined}\n      >\n        <RowValue value={recording ? '插入 1 秒' : '錄影時可用'} />\n      </PanelRow>\n      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}",
    "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/picture.rs",
+   "old": "    pub fn resize(&self, hub: &PictureHub, width: u32, height: u32) {\n        if let Ok(surface) = self.surface.lock() {",
+   "new": "    pub fn resize(&self, hub: &PictureHub, width: u32, height: u32) {\n        // Pocket Studio TW: minimize reports 0x0; resizing the surface\n        // to nothing left it transparent after restore. Keep last size.\n        if width == 0 || height == 0 {\n            return;\n        }\n        if let Ok(surface) = self.surface.lock() {",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/main.rs",
+   "old": "                // Rust rests the gimbal itself, whatever the web view is doing (§3.6).\n                WindowEvent::Focused(false) => {",
+   "new": "                // Pocket Studio TW: restore from minimize may not emit a\n                // resize; reattach the picture surface at the real size.\n                WindowEvent::Focused(true) => {\n                    if let (Some(host), Some(hub)) = (\n                        app.try_state::<PictureHost>(),\n                        app.try_state::<Arc<PictureHub>>(),\n                    ) {\n                        if let Ok(size) = window.inner_size() {\n                            if size.width > 0 && size.height > 0 {\n                                host.resize(&hub, size.width, size.height);\n                            }\n                        }\n                    }\n                }\n                // Rust rests the gimbal itself, whatever the web view is doing (§3.6).\n                WindowEvent::Focused(false) => {",
+   "insert": true
   }
  ]
 }
