@@ -117,7 +117,18 @@ jobs:
       - name: Build portable ZIP (upstream release script)
         shell: pwsh
         working-directory: upstream/Apps/Desktop
-        run: ./build-tauri-release-assets.ps1 -PortableOnly
+        run: |
+          ./build-tauri-release-assets.ps1 -PortableOnly 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\build.log"
+          if ($LASTEXITCODE -ne 0) {
+            # Surface the first compiler errors as annotations so a failed
+            # build is diagnosable without downloading the full log.
+            Get-Content "$env:RUNNER_TEMP\build.log" |
+              Select-String -Pattern 'error(\[|:)|cannot find|mismatched|no method|unresolved' |
+              Select-Object -First 10 |
+              ForEach-Object { Write-Host "::error::$($_.Line.Trim())" }
+            exit $LASTEXITCODE
+          }
 
       # With the deeper OUT_DIR layout DirectML.dll lands in
       # target/release/build instead of target/release, so upstream

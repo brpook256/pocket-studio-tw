@@ -142,7 +142,7 @@ def main() -> None:
         # start the exe at all. WebView2-missing guidance is zh-TW.
         win = (root / "Apps/Desktop/crates/opc-vcam/src/win.rs").read_text(encoding="utf-8")
         assert "MFCreateVirtualCamera," not in win, "hard import of MFCreateVirtualCamera remains"
-        assert 'GetProcAddress(module, b"MFCreateVirtualCamera\\0".as_ptr())' in win
+        assert 'GetProcAddress(module, s!("MFCreateVirtualCamera"))' in win
         assert "虛擬相機需要 Windows 11 22H2 以上" in win
         inst = (root / "Apps/Desktop/crates/opc-vcam/src/install.rs").read_text(encoding="utf-8")
         assert "這台電腦不支援；監看與相機控制不受影響" in inst
