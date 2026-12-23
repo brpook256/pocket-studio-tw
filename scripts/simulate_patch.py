@@ -363,6 +363,13 @@ def main() -> None:
         for needle in ("station_open_location_settings", "開啟位置設定", "允許桌面應用程式存取你的位置"):
             assert needle in picker40, f"WifiPicker missing {needle}"
         print("content checks: wlanapi real scan, location consent log, OEM decode, settings button OK")
+        for needle in ("resending every 4s until the camera answers",
+                       "resent wake + pairing PIN",
+                       "waking access point and asking again",
+                       "01=known client, 02=approval on body"):
+            assert needle in desk_station, f"station.rs missing {needle}"
+        print("content checks: BLE PIN resend, session value log, wake-AP identity retry OK")
+
 
     print("SIMULATION OK")
 

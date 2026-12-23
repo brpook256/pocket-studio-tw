@@ -6434,7 +6434,7 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
    "old": "            for reply in self.frames() {\n                match (reply.cmd_set, reply.cmd_id) {\n                    (0x07, 0x45) => match reply.payload.get(1) {",
-   "new": "            for reply in self.frames() {\n                match (reply.cmd_set, reply.cmd_id) {\n                    (0x07, 0x45) => {\n                        log(format_args!(\n                            \"ble exchange: session reply cmd=07/45 seq=0x{:04x} payload={} bytes\",\n                            reply.seq,\n                            reply.payload.len()\n                        ));\n                        match reply.payload.get(1) {"
+   "new": "            for reply in self.frames() {\n                match (reply.cmd_set, reply.cmd_id) {\n                    (0x07, 0x45) => {\n                        log(format_args!(\n                            \"ble exchange: session reply cmd=07/45 seq=0x{:04x} payload={} bytes value={:02x?} (01=known client, 02=approval on body)\",\n                            reply.seq,\n                            reply.payload.len(),\n                            &reply.payload[..reply.payload.len().min(4)]\n                        ));\n                        match reply.payload.get(1) {"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
@@ -6874,7 +6874,25 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
    "old": "                match link.exchange(&frame, 0x07, 0x07, seq, timeout.min(Duration::from_secs(12)), progress)? {\n                    Some(reply) => StationInput::Identity(reply.payload),\n                    None => StationInput::Timeout,\n                }\n",
-   "new": "                match link.exchange(&frame, 0x07, 0x07, seq, timeout.min(Duration::from_secs(12)), progress)? {\n                    Some(reply) => StationInput::Identity(reply.payload),\n                    None => {\n                        // Pocket Studio TW (log 196becf6): session reply\n                        // ok, telemetry flowing, identity never answered\n                        // across three full reconnects. Do not fail here:\n                        // identity is only the LAN match key, and the\n                        // search accepts the one camera that opens a\n                        // session (remember_found then asks it on LAN).\n                        log(\"identity unavailable over Bluetooth; proceeding to role/join without it\");\n                        StationInput::IdentityUnavailable\n                    }\n                }\n"
+   "new": "                match link.exchange(&frame, 0x07, 0x07, seq, timeout.min(Duration::from_secs(12)), progress)? {\n                    Some(reply) => StationInput::Identity(reply.payload),\n                    None => {\n                        // Pocket Studio TW: a body already in station or\n                        // album-playback state can ignore Wi-Fi queries\n                        // over BLE (log 196becf6). Mimo's pairing flow\n                        // wakes the access point (0x53/0x10) before\n                        // asking for the Wi-Fi name; do the same once,\n                        // then ask identity again.\n                        log(\"identity unanswered; waking access point and asking again\");\n                        if let Ok(wake_ap) = pair_wake_access_point() {\n                            let _ = link.write(&wake_ap);\n                        }\n                        std::thread::sleep(Duration::from_secs(2));\n                        let seq2 = link.next_seq();\n                        let frame2 = Command::GetWifiSsid\n                            .encode(seq2)\n                            .map_err(|e| e.to_string())?;\n                        match link.exchange(&frame2, 0x07, 0x07, seq2, Duration::from_secs(8), progress)? {\n                            Some(reply) => StationInput::Identity(reply.payload),\n                            None => {\n                                log(\"identity unavailable over Bluetooth; proceeding to role/join without it\");\n                                StationInput::IdentityUnavailable\n                            }\n                        }\n                    }\n                }\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
+   "old": "    lan, pair_approval_ack, pair_set_pin, BleTransport, Command, DumlFrame, NotificationAssembler,",
+   "new": "    lan, pair_approval_ack, pair_set_pin, pair_wake_access_point, BleTransport, Command,\n    DumlFrame, NotificationAssembler,",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
+   "old": "        let pin = pair_set_pin(\"0000\", Some(\"osmo\")).map_err(|e| e.to_string())?;\n        self.write(&pin)?;\n        let deadline = Instant::now() + Duration::from_secs(90);\n        let mut asked_for_approval = false;",
+   "new": "        let pin = pair_set_pin(\"0000\", Some(\"osmo\")).map_err(|e| e.to_string())?;\n        self.write(&pin)?;\n        log(\"ble session: wake + pairing PIN sent; resending every 4s until the camera answers\");\n        let deadline = Instant::now() + Duration::from_secs(90);\n        let mut asked_for_approval = false;\n        let mut last_pin = Instant::now();\n        let mut pin_resends = 0u32;",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
+   "old": "            self.keepalive();\n            std::thread::sleep(Duration::from_millis(50));\n        }\n        Err(\"Pairing timed out. Hold the camera closer and try again.\".to_string())",
+   "new": "            // Pocket Studio TW: the pairing state machine resends its\n            // PIN step every 2 s; this driver sent wake+PIN once and\n            // waited 90 s, so one lost/ignored write meant the camera\n            // never showed a pairing prompt and the screen sat on\n            // Bluetooth forever. Resend wake+PIN every 4 s (also\n            // re-triggers the on-body prompt if it was missed).\n            if last_pin.elapsed() >= Duration::from_secs(4) {\n                last_pin = Instant::now();\n                pin_resends += 1;\n                let seq = self.next_seq();\n                if let Ok(wake) = Command::SessionWake.encode(seq) {\n                    let _ = self.write(&wake);\n                }\n                let _ = self.write(&pin);\n                log(format_args!(\n                    \"ble session: resent wake + pairing PIN (#{pin_resends}, approval asked: {asked_for_approval})\"\n                ));\n            }\n            self.keepalive();\n            std::thread::sleep(Duration::from_millis(50));\n        }\n        Err(\"相機沒有跳出配對確認。請確認相機螢幕亮著、靠近電腦，再試一次。\".to_string())",
+   "insert": true
   }
  ]
 }
