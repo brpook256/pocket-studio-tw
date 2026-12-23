@@ -99,6 +99,12 @@ def main() -> None:
             "Apps/Desktop/crates/pm-desktop/src/picture.rs",
             "Apps/Desktop/crates/pm-desktop/src/main.rs",
             "Apps/Desktop/crates/pm-surface/src/lib.rs",
+            # Run #37 anchors must survive CRLF too.
+            "Apps/Desktop/crates/opc-render/src/present.rs",
+            "Apps/Desktop/crates/opc-render/src/renderer.rs",
+            "Apps/Desktop/crates/pm-desktop/src/prefs.rs",
+            "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx",
+            "Apps/Mobile/src/features/picture/desktop/DesktopPictureHole.tsx",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -140,7 +146,7 @@ def main() -> None:
         assert "192, 168, 137, 1" in homewifi, "hotspot host adapter must be searched"
         assert 'starts_with("IPv4 Address")' not in homewifi, "ipconfig parsing must not match English labels"
         surface = (root / "Apps/Desktop/crates/pm-surface/src/lib.rs").read_text(encoding="utf-8")
-        assert "_ if cfg!(windows) => Self::TopLevel" in surface, "Windows picture host must default to top-level"
+        assert "_ if cfg!(windows) => Self::TopLevel" not in surface, "Windows picture host must not default to top-level (Run #37 AMD white monitor)"
         picker = (root / "Apps/Mobile/src/features/pairing/WifiPicker.tsx").read_text(encoding="utf-8")
         assert "station_wifi_scan" in picker and "附近的 Wi-Fi" in picker
         setup = (root / "Apps/Mobile/src/features/pairing/SetupFlow.tsx").read_text(encoding="utf-8")
@@ -220,6 +226,33 @@ def main() -> None:
             "child picture HWND must re-assert HWND_BOTTOM on attach/resize/inset"
         assert "SWP_NOZORDER" not in surface, "stale z-order trust must be gone"
         print("content checks: mica off on Windows, inset 0, layout/resize/watchdog log, black child brush + HWND_BOTTOM OK")
+
+        # Run #37: AMD white monitor + reset defaults. Windows defaults to
+        # the child HWND below WebView2 (TopLevel opt-in only), FIFO present
+        # on Windows, composite alpha OPAQUE > PRE_MULTIPLIED > INHERIT,
+        # swapchain diagnostics in the log, hole invoke retries after a
+        # failure, and Settings gains 還原預設設定 keeping pairing/Wi-Fi.
+        assert 'Ok("toplevel") | Ok("b") | Ok("B") => Self::TopLevel' in surface
+        assert "Run #37" in surface and "PM_PICTURE_HOST=toplevel" in surface
+        present = (root / "Apps/Desktop/crates/opc-render/src/present.rs").read_text(encoding="utf-8")
+        assert "if cfg!(windows)" in present and "return vk::PresentModeKHR::FIFO;" in present
+        assert present.index("CompositeAlphaFlagsKHR::OPAQUE") < present.index("CompositeAlphaFlagsKHR::PRE_MULTIPLIED") < present.rindex("CompositeAlphaFlagsKHR::INHERIT")
+        assert ".composite_alpha(composite_alpha)" in present and ".present_mode(present_mode)" in present
+        assert "pub fn info(&self) -> String" in present
+        renderer = (root / "Apps/Desktop/crates/opc-render/src/renderer.rs").read_text(encoding="utf-8")
+        assert "pub fn swapchain_info(&self) -> String" in renderer
+        assert "swapchain {}" in picture and "renderer.swapchain_info()" in picture
+        hole37 = (root / "Apps/Mobile/src/features/picture/desktop/DesktopPictureHole.tsx").read_text(encoding="utf-8")
+        assert "last = '';" in hole37 and "visibilitychange" in hole37
+        prefs = (root / "Apps/Desktop/crates/pm-desktop/src/prefs.rs").read_text(encoding="utf-8")
+        assert "pub fn prefs_reset_defaults()" in prefs and "pairing and home Wi-Fi kept" in prefs
+        assert "prefs::prefs_reset_defaults," in main
+        dsettings = (root / "Apps/Mobile/src/features/settings/desktop/DesktopSettings.tsx").read_text(encoding="utf-8")
+        for needle in ("還原預設設定", "相機配對與已儲存的家用 Wi-Fi 不會被刪除",
+                       "prefs_reset_defaults", "pm.savedCameras.v1", "window.location.reload()",
+                       "desktop.resetDefaults"):
+            assert needle in dsettings, f"DesktopSettings missing {needle}"
+        print("content checks: Run37 child host, FIFO, alpha order, swapchain log, hole retry, reset defaults OK")
     print("SIMULATION OK")
 
 
