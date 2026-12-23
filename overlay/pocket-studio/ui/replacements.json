@@ -6052,6 +6052,11 @@
    "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
    "old": "const count = `${model.entries.length} item${model.entries.length === 1 ? '' : 's'}`;",
    "new": "const count = `${model.entries.length} 個項目`;"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/picture.rs",
+   "old": "            let picture = shown.picture();\n            match render.renderer.present(&picture, render.feed.grade) {",
+   "new": "            let picture = shown.picture();\n            // Pocket Studio TW: Presented::Rebuilt means \"swapchain\n            // changed, call again with the same picture\". On older\n            // Windows/Intel GPUs after album navigation it can repeat\n            // forever, leaving a transparent monitor while decoding\n            // continues (pace shown 0). Retry immediately, and if it\n            // persists force a surface resize to reattach.\n            let mut present_result = render.renderer.present(&picture, render.feed.grade);\n            let mut rebuilt_retries = 0;\n            while matches!(present_result, Ok(Presented::Rebuilt)) && rebuilt_retries < 4 {\n                rebuilt_retries += 1;\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            if matches!(present_result, Ok(Presented::Rebuilt)) {\n                diagnostic(format_args!(\n                    \"surface rebuilt repeatedly ({}x{}); forcing resize reattach\",\n                    render.surface.0, render.surface.1\n                ));\n                render.renderer.resize(render.surface.0.max(1), render.surface.1.max(1));\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            match present_result {"
   }
  ]
 }
