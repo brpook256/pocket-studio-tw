@@ -1838,76 +1838,6 @@
    "new": "'錄影未開始，請檢查記憶卡。'"
   },
   {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "accessibilityLabel=\"Gimbal controls\"",
-   "new": "accessibilityLabel=\"雲台控制\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "label={g.recentering ? 'Centring…' : 'Recenter'}",
-   "new": "label={g.recentering ? '回正中…' : '回正'}"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "label=\"Level\"",
-   "new": "label=\"回水平\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "label={g.face === 'selfie' ? 'Selfie' : 'Flip'}",
-   "new": "label={g.face === 'selfie' ? '自拍' : '翻轉'}"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "label=\"Lock axes\"",
-   "new": "label=\"鎖定軸向\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "notice(next ? 'Gimbal locked on all axes' : 'Gimbal unlocked')",
-   "new": "notice(next ? '雲台已全軸鎖定' : '雲台已解鎖')"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "<PanelHeading>Mode</PanelHeading>",
-   "new": "<PanelHeading>模式</PanelHeading>"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "accessibilityLabel=\"Gimbal mode\"",
-   "new": "accessibilityLabel=\"雲台模式\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "<PanelHeading>Speed</PanelHeading>",
-   "new": "<PanelHeading>速度</PanelHeading>"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "accessibilityLabel=\"Gimbal speed\"",
-   "new": "accessibilityLabel=\"雲台速度\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "title=\"Direction Lock\"",
-   "new": "title=\"方向鎖定\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "label=\"Direction Lock\"",
-   "new": "label=\"方向鎖定\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "title=\"Zoom ramp\"",
-   "new": "title=\"縮放漸變\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": ">Locked</Text>",
-   "new": ">已鎖定</Text>"
-  },
-  {
    "file": "Apps/Mobile/src/features/live/capture/CaptureControlBar.tsx",
    "old": "label: 'Shutter'",
    "new": "label: '快門'"
@@ -1986,11 +1916,6 @@
    "file": "Apps/Mobile/src/features/live/chrome/StripControls.tsx",
    "old": "accessibilityLabel=\"Camera media\"",
    "new": "accessibilityLabel=\"相機媒體\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "notice('Gimbal mode not changed', 'error')",
-   "new": "notice('雲台模式未變更', 'error')"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/connect.rs",
@@ -6056,27 +5981,12 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/picture.rs",
    "old": "            let picture = shown.picture();\n            match render.renderer.present(&picture, render.feed.grade) {",
-   "new": "            let picture = shown.picture();\n            // Pocket Studio TW: Presented::Rebuilt means \"swapchain\n            // changed, call again with the same picture\". On older\n            // Windows/Intel GPUs after album navigation it can repeat\n            // forever, leaving a transparent monitor while decoding\n            // continues (pace shown 0). Retry immediately, and if it\n            // persists force a surface resize to reattach.\n            let mut present_result = render.renderer.present(&picture, render.feed.grade);\n            let mut rebuilt_retries = 0;\n            while matches!(present_result, Ok(Presented::Rebuilt)) && rebuilt_retries < 4 {\n                rebuilt_retries += 1;\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            if matches!(present_result, Ok(Presented::Rebuilt)) {\n                diagnostic(format_args!(\n                    \"surface rebuilt repeatedly ({}x{}); forcing resize reattach\",\n                    render.surface.0, render.surface.1\n                ));\n                render.renderer.resize(render.surface.0.max(1), render.surface.1.max(1));\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            match present_result {"
+   "new": "            let picture = shown.picture();\n            // Pocket Studio TW: Presented::Rebuilt means \"swapchain\n            // changed, call again with the same picture\". On older\n            // Windows/Intel GPUs after album navigation it can repeat\n            // forever, leaving a transparent monitor while decoding\n            // continues (pace shown 0). Retry immediately, and if it\n            // persists force a surface resize to reattach.\n            let mut present_result = render.renderer.present(&picture, render.feed.grade);\n            let mut rebuilt_retries = 0;\n            while matches!(present_result, Ok(Presented::Rebuilt)) && rebuilt_retries < 4 {\n                rebuilt_retries += 1;\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            if matches!(present_result, Ok(Presented::Rebuilt)) {\n                diagnostic(format_args!(\n                    \"surface rebuilt repeatedly ({}x{}); forcing swapchain recreation\",\n                    render.surface.0, render.surface.1\n                ));\n                // Resize alone only sets `wanted`; after minimize the\n                // swapchain itself must be recreated (stale flag).\n                render.renderer.force_rebuild();\n                present_result = render.renderer.present(&picture, render.feed.grade);\n            }\n            match present_result {"
   },
   {
    "file": "Apps/Mobile/src/features/live/format.ts",
    "old": "export const GIMBAL_MODE_LABEL: Record<GimbalMode, string> = {\n  follow: 'Follow',\n  'tilt-locked': 'Tilt Locked',\n  fpv: 'FPV',\n  spin: 'Spin',\n  locked: 'Locked',\n};",
    "new": "export const GIMBAL_MODE_LABEL: Record<GimbalMode, string> = {\n  follow: '跟隨',\n  'tilt-locked': '俯仰鎖定',\n  fpv: 'FPV',\n  spin: '旋轉',\n  locked: '鎖定',\n};"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "        Pan {angleLabel(g.yaw)} · Tilt {angleLabel(g.pitch)}",
-   "new": "        水平 {angleLabel(g.yaw)} · 俯仰 {angleLabel(g.pitch)}"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "title=\"Motion Control\"",
-   "new": "title=\"運鏡控制\""
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "`${setCount} point${setCount === 1 ? '' : 's'}`",
-   "new": "`${setCount} 個點`"
   },
   {
    "file": "Apps/Mobile/src/features/live/gimbal/DesktopGestureRows.tsx",
@@ -6258,23 +6168,6 @@
    "new": "          accessibilityLabel=\"記憶點移動時間\""
   },
   {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "import { DesktopGestureRows } from './DesktopGestureRows';",
-   "new": "import { DesktopGestureRows } from './DesktopGestureRows';\nimport { GimbalPresets } from './GimbalPresets';",
-   "insert": true
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "export function LiveGimbalPanel({ notice }: { notice: (m: string, tone?: 'info' | 'warning' | 'error' | 'success') => void }) {\n  const styles = useThemedStyles(createStyles);\n  const { gimbal } = useCameraSession();",
-   "new": "export function LiveGimbalPanel({ notice }: { notice: (m: string, tone?: 'info' | 'warning' | 'error' | 'success') => void }) {\n  const styles = useThemedStyles(createStyles);\n  const { gimbal, control } = useCameraSession();\n  const exposure = useCamera((s) => s.exposure);\n  const recording = useCamera((s) => s.recording.recording);\n  // Pocket Studio TW black-frame marker: darkest exposure for ~1 s while\n  // recording, then restore the exact prior exposure. ISO minimum +\n  // fastest shutter is the darkest the body can be driven over DUML;\n  // in very bright scenes it may be near-black rather than pure black.\n  const blackMarker = async () => {\n    const prior = { ...exposure };\n    const isoMin = Math.min(...(prior.isoOptions.length ? prior.isoOptions : [100]));\n    const shutterMax = Math.max(...(prior.shutterOptions.length ? prior.shutterOptions : [8000]));\n    try {\n      await control.setExposureMode('manual');\n      await control.setIso(isoMin);\n      await control.setShutter(shutterMax);\n      notice('黑畫面標記中…', 'info');\n      await new Promise((resolve) => setTimeout(resolve, 1000));\n    } finally {\n      if (prior.mode === 'auto') {\n        await control.setExposureMode('auto').catch(() => {});\n      } else {\n        if (prior.iso != null) await control.setIso(prior.isoAuto ? 'auto' : prior.iso).catch(() => {});\n        if (prior.shutterDenom != null)\n          await control.setShutter(prior.shutterAuto ? 'auto' : prior.shutterDenom).catch(() => {});\n      }\n      await control.setEv(prior.ev).catch(() => {});\n      notice('曝光已還原', 'success');\n    }\n  };"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
-   "old": "      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}",
-   "new": "      <PanelHeading>PTZ 記憶點</PanelHeading>\n      <View style={styles.pad}>\n        <GimbalPresets />\n      </View>\n      <PanelRow\n        testID=\"monitor.gimbal.blackMarker\"\n        icon={Target02Icon}\n        title=\"黑畫面標記\"\n        onPress={recording ? () => void blackMarker() : undefined}\n      >\n        <RowValue value={recording ? '插入 1 秒' : '錄影時可用'} />\n      </PanelRow>\n      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}",
-   "insert": true
-  },
-  {
    "file": "Apps/Desktop/crates/pm-desktop/src/picture.rs",
    "old": "    pub fn resize(&self, hub: &PictureHub, width: u32, height: u32) {\n        if let Ok(surface) = self.surface.lock() {",
    "new": "    pub fn resize(&self, hub: &PictureHub, width: u32, height: u32) {\n        // Pocket Studio TW: minimize reports 0x0; resizing the surface\n        // to nothing left it transparent after restore. Keep last size.\n        if width == 0 || height == 0 {\n            return;\n        }\n        if let Ok(surface) = self.surface.lock() {",
@@ -6328,6 +6221,148 @@
    "file": "Apps/Desktop/crates/pm-controller/src/command.rs",
    "old": "                let want_size = resolution\n                    .clone()\n                    .or_else(|| status.video_resolution.map(size_of));",
    "new": "                // Pocket Studio TW: fps-only changes may arrive with an\n                // empty resolution string; treat it as unspecified so the\n                // camera's current resolution is carried over.\n                let want_size = resolution\n                    .clone()\n                    .filter(|s| !s.trim().is_empty())\n                    .or_else(|| status.video_resolution.map(size_of));"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "                self.send_direct(Command::FocusTrackGet)?;\n                self.send_direct(Command::ParamGet(0x0020))?;\n                self.send_direct(Command::ParamGet(0x004C))?;\n                self.enable_not_before = Some(now + SUBSCRIBE_SETTLE);\n                events.push(SessionEvent::Opened);\n            }\n",
+   "new": "                self.send_direct(Command::FocusTrackGet)?;\n                self.send_direct(Command::ParamGet(0x0020))?;\n                self.send_direct(Command::ParamGet(0x004C))?;\n                // ISO MAX (auto-ISO ceiling) has no push either.\n                self.send_direct(Command::ParamGet(0x000F))?;\n                self.enable_not_before = Some(now + SUBSCRIBE_SETTLE);\n                events.push(SessionEvent::Opened);\n            }\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "    /// Subscribes to the status streams the HUD reads.\n    fn send_subscriptions(&mut self) -> Result<(), SessionError> {\n        for (index, key) in subscribe_keys().into_iter().enumerate() {\n            let payload = transport::subscribe(&key, index as u32 + 1, self.duml_seq)?;\n            self.duml_seq = self.duml_seq.wrapping_add(1);\n            self.command_counter = self.command_counter.wrapping_add(1);\n\n",
+   "new": "    /// Subscribes to the status streams the HUD reads.\n    fn send_subscriptions(&mut self) -> Result<(), SessionError> {\n        for (index, key) in subscribe_keys().into_iter().enumerate() {\n            let payload = transport::subscribe(&key, 0x69DF + index as u32, self.duml_seq)?;\n            self.duml_seq = self.duml_seq.wrapping_add(1);\n            self.command_counter = self.command_counter.wrapping_add(1);\n\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
+   "old": "    }\n}\n\n/// The subscription names the core says the HUD needs.\nfn subscribe_keys() -> Vec<String> {\n    // Safety: probing with a null destination only reports the size.\n    let needed = unsafe { opc_core_sys::opc_status_subscribe_keys(std::ptr::null_mut(), 0) };\n    if needed <= 0 {\n        return Vec::new();\n    }\n    let mut bytes = vec![0u8; needed as usize];\n    // Safety: `bytes` has exactly the capacity the core asked for.\n    let written =\n        unsafe { opc_core_sys::opc_status_subscribe_keys(bytes.as_mut_ptr(), bytes.len()) };\n    if written != needed {\n        return Vec::new();\n    }\n    String::from_utf8_lossy(&bytes)\n        .split('\\n')\n        .filter(|key| !key.is_empty())\n        .map(str::to_string)\n        .collect()\n}\n\n/// The sequencer with the core's mailbox behind it when the core is linked, and the\n",
+   "new": "    }\n}\n\n/// The subscription names the HUD needs.\n///\n/// Pocket Studio TW: the desktop core only returned camcap_shutter +\n/// timecode_info, so exposure / color mode / audio meters / focus state\n/// never arrived and every readout sat at its unknown default (-- ISO,\n/// highlight stuck on normal, silent audio meter). Subscribe to the same\n/// 17 keys, in the same order, as the phone shells\n/// (Commands.subscriptionKeys, firstSubId 0x69DF).\nfn subscribe_keys() -> Vec<String> {\n    [\n        \"camcap_mode_profile\",\n        \"camcap_video_format\",\n        \"camcap_fov\",\n        \"camcap_iso\",\n        \"camcap_shutter\",\n        \"camcap_photo_storage_format\",\n        \"camcap_color_mode\",\n        \"cam_storage\",\n        \"cam_status\",\n        \"timecode_info\",\n        \"cam_expo_param\",\n        \"cam_video_param_v2\",\n        \"cam_record_time\",\n        \"cam_image_effect\",\n        \"cam_lens_state\",\n        \"cam_fov\",\n        \"cam_audio_status_v2\",\n    ]\n    .iter()\n    .map(|key| key.to_string())\n    .collect()\n}\n\n/// The sequencer with the core's mailbox behind it when the core is linked, and the\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/browse.rs",
+   "old": "const ENTER_ATTEMPTS: u32 = 3;\nconst SPECIAL_PERIOD: f64 = 0.05;\nconst SPECIAL_STEP1_FRAMES: u32 = 6;\nconst SPECIAL_TIMEOUT: f64 = 3.0;\nconst SETTLE: f64 = 1.7;\n/// The internal list, the trigger, then the card list.\nconst QUERY_GAPS: [f64; 3] = [0.0, 0.8, 0.4];\n",
+   "new": "const ENTER_ATTEMPTS: u32 = 3;\nconst SPECIAL_PERIOD: f64 = 0.05;\nconst SPECIAL_STEP1_FRAMES: u32 = 6;\nconst SPECIAL_TIMEOUT: f64 = 8.0;\nconst SETTLE: f64 = 1.7;\n/// The internal list, the trigger, then the card list.\nconst QUERY_GAPS: [f64; 3] = [0.0, 0.8, 0.4];\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/browse.rs",
+   "old": "        while std::mem::take(&mut again) {\n            match self.phase {\n                Phase::Entering => {\n                    if self.entered {\n                        self.enter(Phase::Settling, now);\n                    } else if self.enter_refused && self.config.special_entry {\n                        self.enter(Phase::SpecialEntry, now);\n",
+   "new": "        while std::mem::take(&mut again) {\n            match self.phase {\n                Phase::Entering => {\n                    if self.config.single_sd && self.config.special_entry && !self.entered {\n                        // Pocket Studio TW: Pocket 3 always refuses\n                        // 0x02/0x0c; go straight to the special entry.\n                        self.enter(Phase::SpecialEntry, now);\n                        self.special_frames = 0;\n                        again = true;\n                    } else if self.entered {\n                        self.enter(Phase::Settling, now);\n                    } else if self.enter_refused && self.config.special_entry {\n                        self.enter(Phase::SpecialEntry, now);\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/present.rs",
+   "old": "    frames: Vec<Frame>,\n    frame: usize,\n    wanted: vk::Extent2D,\n}\n\nimpl std::fmt::Debug for Presenter {\n",
+   "new": "    frames: Vec<Frame>,\n    frame: usize,\n    wanted: vk::Extent2D,\n    /// Swapchain out of date / window was minimised: recreate before next\n    /// acquire, even if `wanted == extent` (restore at the same size).\n    stale: bool,\n}\n\nimpl std::fmt::Debug for Presenter {\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/present.rs",
+   "old": "            frames: Vec::new(),\n            frame: 0,\n            wanted: vk::Extent2D { width, height },\n        };\n        presenter.build_frames(gpu)?;\n        presenter.rebuild(gpu)?;\n",
+   "new": "            frames: Vec::new(),\n            frame: 0,\n            wanted: vk::Extent2D { width, height },\n            stale: false,\n        };\n        presenter.build_frames(gpu)?;\n        presenter.rebuild(gpu)?;\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/present.rs",
+   "old": "    }\n\n    pub fn needs_rebuild(&self) -> bool {\n        self.wanted != self.extent\n    }\n\n    /// Tears down and recreates the swapchain and everything sized with it.\n",
+   "new": "    }\n\n    pub fn needs_rebuild(&self) -> bool {\n        self.stale || self.wanted != self.extent\n    }\n\n    /// Recreates the swapchain if stale/resized. `false` = still minimised\n    /// (zero extent), draw nothing this frame.\n    pub fn recover(&mut self, gpu: &Gpu) -> Result<bool, RenderError> {\n        if self.needs_rebuild() || self.handle == vk::SwapchainKHR::null() {\n            self.rebuild(gpu)?;\n        }\n        Ok(!self.stale && self.extent.width > 0 && self.extent.height > 0)\n    }\n\n    pub fn mark_stale(&mut self) {\n        self.stale = true;\n    }\n\n    /// Tears down and recreates the swapchain and everything sized with it.\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/present.rs",
+   "old": "            capabilities.current_extent\n        };\n        if extent.width == 0 || extent.height == 0 {\n            // A minimised window: keep the old swapchain and draw nothing.\n            self.extent = extent;\n            return Ok(());\n        }\n\n",
+   "new": "            capabilities.current_extent\n        };\n        if extent.width == 0 || extent.height == 0 {\n            // A minimised window: keep the old swapchain AND its extent.\n            // Pocket Studio TW: writing 0 into `extent` deadlocked present()\n            // after restore — it early-returned Rebuilt before begin() could\n            // rebuild, and resize() only sets `wanted`. Mark stale instead;\n            // recover() recreates the swapchain once the window is back.\n            self.stale = true;\n            return Ok(());\n        }\n\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/present.rs",
+   "old": "        self.handle = handle;\n        self.extent = extent;\n        self.wanted = extent;\n\n        // Safety: the swapchain was just created.\n        let images = unsafe { self.loader.get_swapchain_images(handle) }\n",
+   "new": "        self.handle = handle;\n        self.extent = extent;\n        self.wanted = extent;\n        self.stale = false;\n\n        // Safety: the swapchain was just created.\n        let images = unsafe { self.loader.get_swapchain_images(handle) }\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/renderer.rs",
+   "old": "        }\n    }\n\n    fn each_targets(&mut self, mut touch: impl FnMut(&mut Targets)) {\n        if let Some(targets) = self.live.as_mut() {\n            touch(targets);\n",
+   "new": "        }\n    }\n\n    /// Forces swapchain recreation on the next present (watchdog recovery).\n    pub fn force_rebuild(&mut self) {\n        if let Some(presenter) = self.presenter.as_mut() {\n            presenter.mark_stale();\n        }\n    }\n\n    fn each_targets(&mut self, mut touch: impl FnMut(&mut Targets)) {\n        if let Some(targets) = self.live.as_mut() {\n            touch(targets);\n",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-render/src/renderer.rs",
+   "old": "        picture: &Picture<'_>,\n        options: GradeOptions,\n    ) -> Result<Presented, RenderError> {\n        let Some((width, height)) = self.surface_size() else {\n            return Err(RenderError::NotPresenting);\n        };\n",
+   "new": "        picture: &Picture<'_>,\n        options: GradeOptions,\n    ) -> Result<Presented, RenderError> {\n        // Pocket Studio TW: recover BEFORE the zero-size guard. The guard\n        // used to return Rebuilt forever after minimize (extent poisoned\n        // to 0), never reaching begin()/rebuild() on restore.\n        if let Some(presenter) = self.presenter.as_mut() {\n            if !presenter.recover(&self.gpu)? {\n                return Ok(Presented::Rebuilt);\n            }\n        }\n        let Some((width, height)) = self.surface_size() else {\n            return Err(RenderError::NotPresenting);\n        };\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/state.rs",
+   "old": "    pub iso: Option<i32>,\n    pub iso_auto: bool,\n    pub iso_options: Vec<u32>,\n    pub shutter_denom: Option<i32>,\n    pub shutter_auto: bool,\n    pub shutter_options: Vec<i32>,\n",
+   "new": "    pub iso: Option<i32>,\n    pub iso_auto: bool,\n    pub iso_options: Vec<u32>,\n    pub iso_limit: Option<u32>,\n    pub iso_limit_options: Vec<u32>,\n    pub shutter_denom: Option<i32>,\n    pub shutter_auto: bool,\n    pub shutter_options: Vec<i32>,\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/state.rs",
+   "old": "            iso: status.iso,\n            iso_auto,\n            iso_options,\n            shutter_denom: status.shutter_denominator,\n            shutter_auto: !manual,\n            shutter_options: capture::shutter_wheel(\n",
+   "new": "            iso: status.iso,\n            iso_auto,\n            iso_options,\n            iso_limit: status.iso_limit.and_then(|limit| {\n                capture::iso_auto_limit_label(limit, iso_color, model_code)\n                    .rsplit(['\\u{2013}', '-'])\n                    .next()\n                    .and_then(|value| value.trim().parse().ok())\n            }),\n            iso_limit_options: capture::iso_auto_limits(iso_color)\n                .into_iter()\n                .filter_map(|limit| {\n                    capture::iso_auto_limit_label(limit, iso_color, model_code)\n                        .rsplit(['\\u{2013}', '-'])\n                        .next()\n                        .and_then(|value| value.trim().parse().ok())\n                })\n                .collect(),\n            shutter_denom: status.shutter_denominator,\n            shutter_auto: !manual,\n            shutter_options: capture::shutter_wheel(\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "//! held (U7), as the old window did.\n\nuse std::collections::HashMap;\nuse std::net::SocketAddr;\nuse std::path::PathBuf;\nuse std::sync::atomic::{AtomicBool, Ordering};\nuse std::sync::{Arc, Mutex};\n",
+   "new": "//! held (U7), as the old window did.\n\nuse std::collections::HashMap;\nuse std::net::{SocketAddr, TcpStream};\nuse std::path::PathBuf;\nuse std::sync::atomic::{AtomicBool, Ordering};\nuse std::sync::{Arc, Mutex};\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "        if let Ok(mut inner) = self.inner.lock() {\n            if inner.in_playback != in_playback {\n                inner.in_playback = in_playback;\n            }\n            if let Some(browse) = inner.browse.as_mut() {\n                browse.event(BrowseEvent::InPlayback(in_playback));\n",
+   "new": "        if let Ok(mut inner) = self.inner.lock() {\n            if inner.in_playback != in_playback {\n                inner.in_playback = in_playback;\n                log_line(\n                    \"media\",\n                    format_args!(\"in_playback={in_playback} open={}\", inner.open),\n                );\n            }\n            if let Some(browse) = inner.browse.as_mut() {\n                browse.event(BrowseEvent::InPlayback(in_playback));\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "    }\n}\n\nfn tick_browse(\n    inner: &mut Inner,\n    now: f64,\n",
+   "new": "    }\n}\n\nfn probe_port(host: &str, port: u16) -> String {\n    match format!(\"{host}:{port}\")\n        .parse::<SocketAddr>()\n        .map_err(|e| e.to_string())\n        .and_then(|addr| {\n            TcpStream::connect_timeout(&addr, Duration::from_millis(800))\n                .map_err(|e| e.to_string())\n        }) {\n        Ok(_) => \"open\".into(),\n        Err(e) => format!(\"closed({e})\"),\n    }\n}\n\nfn tick_browse(\n    inner: &mut Inner,\n    now: f64,\n",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "        inner.library.listed(files);\n    }\n    if finished {\n        inner.browse = None;\n        inner.library.listing = false;\n        if inner.library.files.is_empty() && inner.library.status.is_empty() {\n",
+   "new": "        inner.library.listed(files);\n    }\n    if finished {\n        let entered = inner\n            .browse\n            .as_ref()\n            .map(|b| b.entered_playback())\n            .unwrap_or(false);\n        let host = opc_media::model::host();\n        log_line(\n            \"media\",\n            format_args!(\n                \"browse done entered={entered} in_playback={} files={} host={host} tcp80={} tcp7001={}\",\n                inner.in_playback,\n                inner.library.files.len(),\n                probe_port(&host, 80),\n                probe_port(&host, 7001),\n            ),\n        );\n        if !entered && inner.library.status.is_empty() {\n            inner.library.status =\n                \"相機未進入相簿模式，列表可能為快取；縮圖與播放可能無法使用。\".to_string();\n        }\n        inner.browse = None;\n        inner.library.listing = false;\n        if inner.library.files.is_empty() && inner.library.status.is_empty() {\n"
+  },
+  {
+   "file": "Apps/Mobile/src/camera/desktop/picture.ts",
+   "old": "  }\n  const frame = parseScopeFrame(msg.message);\n  if (!frame) return;\n  latest = frame;\n  for (const l of listeners) l();\n}\n",
+   "new": "  }\n  const frame = parseScopeFrame(msg.message);\n  if (!frame) return;\n  // Backend sequence is monotonic across re-configures; the Tauri channel\n  // index restarts on every scopes_configure, which froze the scopes.\n  if (latest && frame.sequence <= latest.sequence) return;\n  latest = frame;\n  for (const l of listeners) l();\n}\n"
+  },
+  {
+   "file": "Apps/Mobile/src/camera/desktop/picture.ts",
+   "old": "  const key = JSON.stringify(plates);\n  if (key === configured) return;\n  configured = key;\n  const channel = channelArg();\n  if (!channel) return;\n  if (!plates) latest = null;\n",
+   "new": "  const key = JSON.stringify(plates);\n  if (key === configured) return;\n  configured = key;\n  // A new backend Channel restarts its message index; without this the\n  // index guard drops every frame until it climbs past the old value.\n  lastIndex = -1;\n  const channel = channelArg();\n  if (!channel) return;\n  if (!plates) latest = null;\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "import { FocusEvBox } from './feed/FocusEvBox';\nimport { DesktopGestureHold, HandViewOverlay } from './feed/HandViewOverlay';\nimport { MonitorTrackingOverlay } from './feed/MonitorTrackingOverlay';\nimport { GimbalLockChip, LiveGimbalButton } from './gimbal/LiveGimbalControls';\nimport { LiveGimbalStick } from './gimbal/LiveGimbalStick';\nimport { MotionPathOverlay, MotionRunPill } from './gimbal/MotionControl';\nimport { ZoomChip } from './gimbal/ZoomChip';\n",
+   "new": "import { FocusEvBox } from './feed/FocusEvBox';\nimport { DesktopGestureHold, HandViewOverlay } from './feed/HandViewOverlay';\nimport { MonitorTrackingOverlay } from './feed/MonitorTrackingOverlay';\nimport { BlackMarkerButton, GimbalLockChip, LiveGimbalButton } from './gimbal/LiveGimbalControls';\nimport { LiveGimbalStick } from './gimbal/LiveGimbalStick';\nimport { MotionPathOverlay, MotionRunPill } from './gimbal/MotionControl';\nimport { ZoomChip } from './gimbal/ZoomChip';\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "                    onTripleTap={() => actions.flip()}\n                  />\n                </MovableItem>\n                {lockedAllAxes && !editing ? (\n                  <View\n                    pointerEvents=\"box-none\"\n",
+   "new": "                    onTripleTap={() => actions.flip()}\n                  />\n                </MovableItem>\n                {!editing ? (\n                  <View\n                    pointerEvents=\"box-none\"\n                    style={{\n                      position: 'absolute',\n                      left: movable.placement('stick').box.x + movable.placement('stick').box.width / 2 - 28,\n                      top: movable.placement('stick').box.y + movable.placement('stick').box.height + 10,\n                    }}\n                  >\n                    <BlackMarkerButton notice={stableNotice} />\n                  </View>\n                ) : null}\n                {lockedAllAxes && !editing ? (\n                  <View\n                    pointerEvents=\"box-none\"\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/ExposurePanel.tsx",
+   "old": "    <View testID=\"monitor.panel.exposure\">\n      <View style={styles.program}>\n        <PanelSegments\n          accessibilityLabel=\"Exposure program\"\n          options={['M', 'AUTO']}\n          selected={manual ? 0 : 1}\n          onSelect={(i) => write(control.setExposureMode(i === 0 ? 'manual' : 'auto'))}\n",
+   "new": "    <View testID=\"monitor.panel.exposure\">\n      <View style={styles.program}>\n        <PanelSegments\n          accessibilityLabel=\"曝光模式\"\n          options={['M', 'AUTO']}\n          selected={manual ? 0 : 1}\n          onSelect={(i) => write(control.setExposureMode(i === 0 ? 'manual' : 'auto'))}\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/ExposurePanel.tsx",
+   "old": "          <MonitorValueDrum\n            tone=\"panel\"\n            compact\n            accessibilityLabel=\"Maximum ISO\"\n            options={limits.map(String)}\n            index={nearestIndex(limits, e.isoLimit ?? limits[limits.length - 1])}\n            onChange={(i) => write(control.setIsoLimit(limits[i]))}\n",
+   "new": "          <MonitorValueDrum\n            tone=\"panel\"\n            compact\n            accessibilityLabel=\"ISO 上限\"\n            options={limits.map(String)}\n            index={nearestIndex(limits, e.isoLimit ?? limits[limits.length - 1])}\n            onChange={(i) => write(control.setIsoLimit(limits[i]))}\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/ExposurePanel.tsx",
+   "old": "        label=\"ISO\"\n        trailing={\n          <PanelToggleKey\n            label=\"Auto\"\n            accessibilityLabel=\"Auto ISO\"\n            on={e.isoAuto}\n            onPress={() => write(e.isoAuto ? control.setIso(e.iso ?? 400) : control.setIso('auto'))}\n          />\n",
+   "new": "        label=\"ISO\"\n        trailing={\n          <PanelToggleKey\n            label=\"自動\"\n            accessibilityLabel=\"自動 ISO\"\n            on={e.isoAuto}\n            onPress={() => write(e.isoAuto ? control.setIso(e.iso ?? 400) : control.setIso('auto'))}\n          />\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/ExposurePanel.tsx",
+   "old": "        )}\n      </Row>\n      <Row\n        label=\"Shutter\"\n        trailing={\n          <>\n            {!photo ? (\n              <PanelToggleKey label=\"Angle\" accessibilityLabel=\"Shutter as angle\" on={useAngle} onPress={() => setPref('shutterUsesAngle', !useAngle)} />\n            ) : null}\n            <PanelToggleKey\n              label=\"Auto\"\n              accessibilityLabel=\"Auto shutter\"\n              on={e.shutterAuto}\n              onPress={() => write(e.shutterAuto ? control.setShutter(e.shutterDenom ?? e.shutterOptions[0]) : control.setShutter('auto'))}\n            />\n",
+   "new": "        )}\n      </Row>\n      <Row\n        label=\"快門\"\n        trailing={\n          <>\n            {!photo ? (\n              <PanelToggleKey label=\"角度\" accessibilityLabel=\"快門角度\" on={useAngle} onPress={() => setPref('shutterUsesAngle', !useAngle)} />\n            ) : null}\n            <PanelToggleKey\n              label=\"自動\"\n              accessibilityLabel=\"自動快門\"\n              on={e.shutterAuto}\n              onPress={() => write(e.shutterAuto ? control.setShutter(e.shutterDenom ?? e.shutterOptions[0]) : control.setShutter('auto'))}\n            />\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/ExposurePanel.tsx",
+   "old": "        }\n      >\n        {e.shutterAuto ? (\n          <ReadOnly label=\"Shutter\" value={shutterText(e.shutterDenom)} />\n        ) : (\n          <MonitorValueDrum\n            tone=\"panel\"\n",
+   "new": "        }\n      >\n        {e.shutterAuto ? (\n          <ReadOnly label=\"快門\" value={shutterText(e.shutterDenom)} />\n        ) : (\n          <MonitorValueDrum\n            tone=\"panel\"\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "import {\n  FlipHorizontalIcon,\n  LockIcon,\n  Refresh01Icon,\n  Route01Icon,\n  RulerIcon,\n  Target02Icon,\n} from '@hugeicons/core-free-icons';\nimport type { IconSvgElement } from '@hugeicons/react-native';\nimport { MinusSignCircleIcon, PlusSignCircleIcon } from '@hugeicons/core-free-icons';\nimport { Pressable, Text, View } from 'react-native';\nimport { useCamera, useCameraSession, type GimbalSpeed } from '@/camera';\nimport { Icon } from '@/components/icon';\nimport { monitorPanel } from '@/constants/monitor';\nimport { fonts, type ThemeColors, useTheme, useThemedStyles } from '@/constants/theme';\nimport { usePreferences } from '@/state/preferences';\nimport { PanelGrid, PanelHeading, PanelKey, PanelRow, PanelSegments, PanelSwitch, RowValue } from '../panel/kit';\nimport { GIMBAL_MODE_LABEL, GIMBAL_SPEED_LABEL, angleLabel } from '../format';\nimport { haptics } from '../haptics';\nimport { ZOOM_RAMP_CHOICES, rampLabel, useLiveUi, useZoomPresets } from '../liveUiStore';\nimport { onVideo } from '../chrome/primitives';\nimport { desktopCameraEnabled } from '@/camera/bootstrap';\nimport { gesturesAvailable } from '@/camera/desktop/gestures';\nimport { DesktopGestureRows } from './DesktopGestureRows';\n\n/** `LiveGimbalButton`: a zoom-sized translucent circle leading of the zoom chip; toggles the sheet. */\nexport function LiveGimbalButton({ size, disabled }: { size: number; disabled?: boolean }) {\n  const { colors } = useTheme();\n  const styles = useThemedStyles(createStyles);\n  const panel = useLiveUi((s) => s.gimbalPanel);\n  const set = useLiveUi((s) => s.set);\n  const running = useCamera((s) => s.gimbal.program.status === 'running' || s.gimbal.program.status === 'preparing');\n  const active = panel === 'sheet' || panel === 'editor' || running;\n  return (\n    <Pressable\n      testID=\"monitor.gimbal.controls\"\n      accessibilityRole=\"button\"\n      accessibilityLabel=\"Gimbal controls\"\n      accessibilityState={{ expanded: panel === 'sheet' || panel === 'editor', disabled }}\n      disabled={disabled}\n      onPress={() => set({ gimbalPanel: panel === 'sheet' || panel === 'editor' ? 'none' : 'sheet', captureSheet: null, zoomDialOpen: false })}\n      style={({ pressed }) => [\n        styles.circle,\n        { width: size, height: size, borderRadius: size / 2 },\n        active && { backgroundColor: colors.accent },\n        disabled && styles.dim,\n        pressed && styles.pressed,\n      ]}\n    >\n      <Icon icon={Target02Icon} size={20} color={active ? onVideo.dark : onVideo.ink} strokeWidth={1.8} />\n    </Pressable>\n  );\n}\n\nconst SPEEDS: GimbalSpeed[] = ['slow', 'normal', 'fast'];\n\n/** A labelled icon key in the gimbal panel's tool row (Recenter, Level, Flip, Lock axes). */\nfunction GimbalTool({ icon, label, onPress, on = false }: { icon: IconSvgElement; label: string; onPress: () => void; on?: boolean }) {\n  const styles = useThemedStyles(createStyles);\n  return (\n    <Pressable\n      accessibilityRole=\"button\"\n      accessibilityLabel={label}\n      accessibilityState={{ selected: on }}\n      onPress={() => {\n        haptics.light();\n        onPress();\n      }}\n      style={({ pressed }) => [styles.tool, pressed && styles.pressed]}\n    >\n      <View style={[styles.toolWell, on && styles.toolWellOn]}>\n        <Icon icon={icon} size={22} color={on ? monitorPanel.dark : monitorPanel.text} strokeWidth={on ? 2 : 1.7} />\n      </View>\n      <Text numberOfLines={1} style={styles.toolLabel}>\n        {label}\n      </Text>\n    </Pressable>\n  );\n}\n\n/**\n * The gimbal panel (camera settings' Gimbal tab): pose, recenter / level / flip / lock axes,\n * mode, speed, Direction Lock, zoom preset ramp, and the Motion Control entry. Follow / speed /\n * ramp / A·B·C live here, not leading of the stick (CONTEXT.md Gimbal cluster).\n */\nexport function LiveGimbalPanel({ notice }: { notice: (m: string, tone?: 'info' | 'warning' | 'error' | 'success') => void }) {\n  const styles = useThemedStyles(createStyles);\n  const { gimbal } = useCameraSession();\n  const g = useCamera((s) => s.gimbal);\n  const selfieFlip = useCamera((s) => s.capabilities.selfieFlip);\n  const set = useLiveUi((s) => s.set);\n  const directionLock = usePreferences((p) => p.directionLock);\n  const setPref = usePreferences((p) => p.set);\n  const { rampSeconds, setRamp } = useZoomPresets();\n  const rampIndex = ZOOM_RAMP_CHOICES.indexOf(rampSeconds);\n  const program = g.program;\n  const setCount = [program.a, program.b, program.c].filter(Boolean).length;\n\n  return (\n    <View testID=\"monitor.panel.gimbal\">\n      <Text style={styles.pose}>\n        Pan {angleLabel(g.yaw)} · Tilt {angleLabel(g.pitch)}\n      </Text>\n      <View style={styles.tools}>\n        <GimbalTool icon={Refresh01Icon} label={g.recentering ? 'Centring…' : 'Recenter'} onPress={() => gimbal.recenter().catch(() => {})} />\n        <GimbalTool icon={RulerIcon} label=\"Level\" onPress={() => gimbal.level().catch(() => {})} />\n        {selfieFlip ? (\n          <GimbalTool\n            icon={FlipHorizontalIcon}\n            label={g.face === 'selfie' ? 'Selfie' : 'Flip'}\n            on={g.face === 'selfie'}\n            onPress={() => gimbal.flip().catch(() => {})}\n          />\n        ) : null}\n        <GimbalTool\n          icon={LockIcon}\n          label=\"Lock axes\"\n          on={g.lockedAllAxes}\n          onPress={() => {\n            const next = !g.lockedAllAxes;\n            gimbal.setLockedAllAxes(next);\n            notice(next ? 'Gimbal locked on all axes' : 'Gimbal unlocked');\n          }}\n        />\n      </View>\n      <PanelHeading>Mode</PanelHeading>\n      <PanelGrid\n        accessibilityLabel=\"Gimbal mode\"\n        columns={g.modeOptions.length > 4 ? 3 : 2}\n        cells={g.modeOptions.map((m) => ({\n          key: m,\n          label: GIMBAL_MODE_LABEL[m],\n          chosen: m === g.mode,\n          onPress: () => gimbal.setMode(m).catch(() => notice('Gimbal mode not changed', 'error')),\n        }))}\n      />\n      <PanelHeading>Speed</PanelHeading>\n      <View style={styles.pad}>\n        <PanelSegments\n          accessibilityLabel=\"Gimbal speed\"\n          options={SPEEDS.map((s) => GIMBAL_SPEED_LABEL[s])}\n          selected={SPEEDS.indexOf(g.speed)}\n          onSelect={(i) => gimbal.setSpeed(SPEEDS[i]).catch(() => {})}\n        />\n      </View>\n      <PanelRow title=\"Direction Lock\">\n        <PanelSwitch label=\"Direction Lock\" value={directionLock} onChange={(v) => setPref('directionLock', v)} />\n      </PanelRow>\n      <PanelRow title=\"Zoom ramp\">\n        <PanelKey\n          icon={MinusSignCircleIcon}\n          label=\"Shorter ramp\"\n          disabled={rampIndex <= 0}\n          onPress={() => setRamp(ZOOM_RAMP_CHOICES[Math.max(0, rampIndex - 1)])}\n        />\n        <Text style={styles.stepValue}>{rampLabel(rampSeconds)}</Text>\n        <PanelKey\n          icon={PlusSignCircleIcon}\n          label=\"Longer ramp\"\n          disabled={rampIndex >= ZOOM_RAMP_CHOICES.length - 1}\n          onPress={() => setRamp(ZOOM_RAMP_CHOICES[Math.min(ZOOM_RAMP_CHOICES.length - 1, rampIndex + 1)])}\n        />\n      </PanelRow>\n      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}\n      <PanelRow testID=\"monitor.gimbal.motion\" icon={Route01Icon} title=\"Motion Control\" onPress={() => set({ gimbalPanel: 'editor', captureSheet: null })}>\n        <RowValue value={setCount === 0 ? '' : `${setCount} point${setCount === 1 ? '' : 's'}`} />\n      </PanelRow>\n    </View>\n  );\n}\n\n/** All-axes lock chip beside the stick: latched hold, toasts, never a camera SET. */\nexport function GimbalLockChip({ onUnlock }: { onUnlock: () => void }) {\n  const styles = useThemedStyles(createStyles);\n  return (\n    <Pressable\n      accessibilityRole=\"button\"\n      accessibilityLabel=\"Gimbal locked. Tap to unlock.\"\n      onPress={onUnlock}\n      hitSlop={10}\n      style={({ pressed }) => [styles.lockChip, pressed && styles.pressed]}\n    >\n      <Icon icon={LockIcon} size={13} color={onVideo.dark} strokeWidth={2} />\n      <Text style={styles.lockChipText}>Locked</Text>\n    </Pressable>\n  );\n}\n\nfunction createStyles(colors: ThemeColors) {\n  return {\n    circle: { alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: onVideo.pill },\n    dim: { opacity: 0.4 },\n    pressed: { opacity: 0.7 },\n    pose: {\n      fontFamily: fonts.medium,\n      fontSize: 13,\n      color: monitorPanel.muted,\n      fontVariant: ['tabular-nums' as const],\n      paddingHorizontal: 16,\n      paddingTop: 10,\n    },\n    tools: { flexDirection: 'row' as const, paddingHorizontal: 8, paddingVertical: 10 },\n    tool: { flex: 1, alignItems: 'center' as const, gap: 6, minWidth: 56 },\n    toolWell: {\n      width: 44,\n      height: 44,\n      borderRadius: 14,\n      alignItems: 'center' as const,\n      justifyContent: 'center' as const,\n      backgroundColor: monitorPanel.wellStrong,\n    },\n    toolWellOn: { backgroundColor: '#ffffff' },\n    toolLabel: { fontFamily: fonts.medium, fontSize: 11, color: monitorPanel.muted },\n    pad: { paddingHorizontal: 16, paddingVertical: 6 },\n    stepValue: {\n      minWidth: 44,\n      textAlign: 'center' as const,\n      fontFamily: fonts.semibold,\n      fontSize: 15,\n      color: monitorPanel.text,\n      fontVariant: ['tabular-nums' as const],\n    },\n    lockChip: {\n      flexDirection: 'row' as const,\n      alignItems: 'center' as const,\n      gap: 5,\n      height: 28,\n      paddingHorizontal: 10,\n      borderRadius: 14,\n      backgroundColor: colors.accent,\n    },\n    lockChipText: { fontFamily: fonts.semibold, fontSize: 12, color: onVideo.dark },\n  };\n}\n",
+   "new": "import {\n  FlipHorizontalIcon,\n  LockIcon,\n  Refresh01Icon,\n  Route01Icon,\n  RulerIcon,\n  Target02Icon,\n} from '@hugeicons/core-free-icons';\nimport type { IconSvgElement } from '@hugeicons/react-native';\nimport { MinusSignCircleIcon, PlusSignCircleIcon } from '@hugeicons/core-free-icons';\nimport { useRef, useState } from 'react';\nimport { Pressable, Text, View } from 'react-native';\nimport { useCamera, useCameraSession, type GimbalSpeed } from '@/camera';\nimport { Icon } from '@/components/icon';\nimport { monitorPanel } from '@/constants/monitor';\nimport { fonts, type ThemeColors, useTheme, useThemedStyles } from '@/constants/theme';\nimport { usePreferences } from '@/state/preferences';\nimport { PanelGrid, PanelHeading, PanelKey, PanelRow, PanelSegments, PanelSwitch, RowValue } from '../panel/kit';\nimport { GIMBAL_MODE_LABEL, GIMBAL_SPEED_LABEL, angleLabel } from '../format';\nimport { haptics } from '../haptics';\nimport { ZOOM_RAMP_CHOICES, rampLabel, useLiveUi, useZoomPresets } from '../liveUiStore';\nimport { onVideo } from '../chrome/primitives';\nimport { desktopCameraEnabled } from '@/camera/bootstrap';\nimport { gesturesAvailable } from '@/camera/desktop/gestures';\nimport { DesktopGestureRows } from './DesktopGestureRows';\nimport { GimbalPresets } from './GimbalPresets';\n\n/** `LiveGimbalButton`: a zoom-sized translucent circle leading of the zoom chip; toggles the sheet. */\nexport function LiveGimbalButton({ size, disabled }: { size: number; disabled?: boolean }) {\n  const { colors } = useTheme();\n  const styles = useThemedStyles(createStyles);\n  const panel = useLiveUi((s) => s.gimbalPanel);\n  const set = useLiveUi((s) => s.set);\n  const running = useCamera((s) => s.gimbal.program.status === 'running' || s.gimbal.program.status === 'preparing');\n  const active = panel === 'sheet' || panel === 'editor' || running;\n  return (\n    <Pressable\n      testID=\"monitor.gimbal.controls\"\n      accessibilityRole=\"button\"\n      accessibilityLabel=\"雲台控制\"\n      accessibilityState={{ expanded: panel === 'sheet' || panel === 'editor', disabled }}\n      disabled={disabled}\n      onPress={() => set({ gimbalPanel: panel === 'sheet' || panel === 'editor' ? 'none' : 'sheet', captureSheet: null, zoomDialOpen: false })}\n      style={({ pressed }) => [\n        styles.circle,\n        { width: size, height: size, borderRadius: size / 2 },\n        active && { backgroundColor: colors.accent },\n        disabled && styles.dim,\n        pressed && styles.pressed,\n      ]}\n    >\n      <Icon icon={Target02Icon} size={20} color={active ? onVideo.dark : onVideo.ink} strokeWidth={1.8} />\n    </Pressable>\n  );\n}\n\nconst SPEEDS: GimbalSpeed[] = ['slow', 'normal', 'fast'];\n\n/** A labelled icon key in the gimbal panel's tool row (Recenter, Level, Flip, Lock axes). */\nfunction GimbalTool({ icon, label, onPress, on = false }: { icon: IconSvgElement; label: string; onPress: () => void; on?: boolean }) {\n  const styles = useThemedStyles(createStyles);\n  return (\n    <Pressable\n      accessibilityRole=\"button\"\n      accessibilityLabel={label}\n      accessibilityState={{ selected: on }}\n      onPress={() => {\n        haptics.light();\n        onPress();\n      }}\n      style={({ pressed }) => [styles.tool, pressed && styles.pressed]}\n    >\n      <View style={[styles.toolWell, on && styles.toolWellOn]}>\n        <Icon icon={icon} size={22} color={on ? monitorPanel.dark : monitorPanel.text} strokeWidth={on ? 2 : 1.7} />\n      </View>\n      <Text numberOfLines={1} style={styles.toolLabel}>\n        {label}\n      </Text>\n    </Pressable>\n  );\n}\n\n\n/**\n * Pocket Studio TW black-frame marker: darkest exposure for ~1 s while\n * recording, then restore the exact prior exposure. ISO minimum +\n * fastest shutter is the darkest the body can be driven over DUML;\n * in very bright scenes it may be near-black rather than pure black.\n */\nexport function useBlackMarker(notice: (m: string, tone?: 'info' | 'warning' | 'error' | 'success') => void) {\n  const { control } = useCameraSession();\n  const { recording, run: blackMarker } = useBlackMarker(notice);\n  const g = useCamera((s) => s.gimbal);\n  const selfieFlip = useCamera((s) => s.capabilities.selfieFlip);\n  const set = useLiveUi((s) => s.set);\n  const directionLock = usePreferences((p) => p.directionLock);\n  const setPref = usePreferences((p) => p.set);\n  const { rampSeconds, setRamp } = useZoomPresets();\n  const rampIndex = ZOOM_RAMP_CHOICES.indexOf(rampSeconds);\n  const program = g.program;\n  const setCount = [program.a, program.b, program.c].filter(Boolean).length;\n\n  return (\n    <View testID=\"monitor.panel.gimbal\">\n      <Text style={styles.pose}>\n        水平 {angleLabel(g.yaw)} · 俯仰 {angleLabel(g.pitch)}\n      </Text>\n      <View style={styles.tools}>\n        <GimbalTool icon={Refresh01Icon} label={g.recentering ? '回正中…' : '回正'} onPress={() => gimbal.recenter().catch(() => {})} />\n        <GimbalTool icon={RulerIcon} label=\"回水平\" onPress={() => gimbal.level().catch(() => {})} />\n        {selfieFlip ? (\n          <GimbalTool\n            icon={FlipHorizontalIcon}\n            label={g.face === 'selfie' ? '自拍' : '翻轉'}\n            on={g.face === 'selfie'}\n            onPress={() => gimbal.flip().catch(() => {})}\n          />\n        ) : null}\n        <GimbalTool\n          icon={LockIcon}\n          label=\"鎖定軸向\"\n          on={g.lockedAllAxes}\n          onPress={() => {\n            const next = !g.lockedAllAxes;\n            gimbal.setLockedAllAxes(next);\n            notice(next ? '雲台已全軸鎖定' : '雲台已解鎖');\n          }}\n        />\n      </View>\n      <PanelHeading>模式</PanelHeading>\n      <PanelGrid\n        accessibilityLabel=\"雲台模式\"\n        columns={g.modeOptions.length > 4 ? 3 : 2}\n        cells={g.modeOptions.map((m) => ({\n          key: m,\n          label: GIMBAL_MODE_LABEL[m],\n          chosen: m === g.mode,\n          onPress: () => gimbal.setMode(m).catch(() => notice('雲台模式未變更', 'error')),\n        }))}\n      />\n      <PanelHeading>速度</PanelHeading>\n      <View style={styles.pad}>\n        <PanelSegments\n          accessibilityLabel=\"雲台速度\"\n          options={SPEEDS.map((s) => GIMBAL_SPEED_LABEL[s])}\n          selected={SPEEDS.indexOf(g.speed)}\n          onSelect={(i) => gimbal.setSpeed(SPEEDS[i]).catch(() => {})}\n        />\n      </View>\n      <PanelRow title=\"方向鎖定\">\n        <PanelSwitch label=\"方向鎖定\" value={directionLock} onChange={(v) => setPref('directionLock', v)} />\n      </PanelRow>\n      <PanelRow title=\"縮放漸變\">\n        <PanelKey\n          icon={MinusSignCircleIcon}\n          label=\"Shorter ramp\"\n          disabled={rampIndex <= 0}\n          onPress={() => setRamp(ZOOM_RAMP_CHOICES[Math.max(0, rampIndex - 1)])}\n        />\n        <Text style={styles.stepValue}>{rampLabel(rampSeconds)}</Text>\n        <PanelKey\n          icon={PlusSignCircleIcon}\n          label=\"Longer ramp\"\n          disabled={rampIndex >= ZOOM_RAMP_CHOICES.length - 1}\n          onPress={() => setRamp(ZOOM_RAMP_CHOICES[Math.min(ZOOM_RAMP_CHOICES.length - 1, rampIndex + 1)])}\n        />\n      </PanelRow>\n      <PanelHeading>PTZ 記憶點</PanelHeading>\n      <View style={styles.pad}>\n        <GimbalPresets />\n      </View>\n      <PanelRow\n        testID=\"monitor.gimbal.blackMarker\"\n        icon={Target02Icon}\n        title=\"黑畫面標記\"\n        onPress={() => void blackMarker()}\n      >\n        <RowValue value={recording ? '插入 1 秒' : '錄影時可用'} />\n      </PanelRow>\n      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}\n      <PanelRow testID=\"monitor.gimbal.motion\" icon={Route01Icon} title=\"運鏡控制\" onPress={() => set({ gimbalPanel: 'editor', captureSheet: null })}>\n        <RowValue value={setCount === 0 ? '' : `${setCount} 個點`} />\n      </PanelRow>\n    </View>\n  );\n}\n\n/** All-axes lock chip beside the stick: latched hold, toasts, never a camera SET. */\nexport function GimbalLockChip({ onUnlock }: { onUnlock: () => void }) {\n  const styles = useThemedStyles(createStyles);\n  return (\n    <Pressable\n      accessibilityRole=\"button\"\n      accessibilityLabel=\"Gimbal locked. Tap to unlock.\"\n      onPress={onUnlock}\n      hitSlop={10}\n      style={({ pressed }) => [styles.lockChip, pressed && styles.pressed]}\n    >\n      <Icon icon={LockIcon} size={13} color={onVideo.dark} strokeWidth={2} />\n      <Text style={styles.lockChipText}>已鎖定</Text>\n    </Pressable>\n  );\n}\n\nfunction createStyles(colors: ThemeColors) {\n  return {\n    circle: { alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: onVideo.pill },\n    dim: { opacity: 0.4 },\n    pressed: { opacity: 0.7 },\n    pose: {\n      fontFamily: fonts.medium,\n      fontSize: 13,\n      color: monitorPanel.muted,\n      fontVariant: ['tabular-nums' as const],\n      paddingHorizontal: 16,\n      paddingTop: 10,\n    },\n    tools: { flexDirection: 'row' as const, paddingHorizontal: 8, paddingVertical: 10 },\n    tool: { flex: 1, alignItems: 'center' as const, gap: 6, minWidth: 56 },\n    toolWell: {\n      width: 44,\n      height: 44,\n      borderRadius: 14,\n      alignItems: 'center' as const,\n      justifyContent: 'center' as const,\n      backgroundColor: monitorPanel.wellStrong,\n    },\n    toolWellOn: { backgroundColor: '#ffffff' },\n    toolLabel: { fontFamily: fonts.medium, fontSize: 11, color: monitorPanel.muted },\n    pad: { paddingHorizontal: 16, paddingVertical: 6 },\n    stepValue: {\n      minWidth: 44,\n      textAlign: 'center' as const,\n      fontFamily: fonts.semibold,\n      fontSize: 15,\n      color: monitorPanel.text,\n      fontVariant: ['tabular-nums' as const],\n    },\n    blackMarker: {\n      width: 56,\n      height: 56,\n      borderRadius: 28,\n      borderWidth: 1,\n      borderColor: '#ffffff',\n      backgroundColor: '#000000',\n      alignItems: 'center' as const,\n      justifyContent: 'center' as const,\n    },\n    blackMarkerIdle: { opacity: 0.55 },\n    blackMarkerLabel: { fontFamily: fonts.semibold, fontSize: 13, color: '#ffffff' },\n    lockChip: {\n      flexDirection: 'row' as const,\n      alignItems: 'center' as const,\n      gap: 5,\n      height: 28,\n      paddingHorizontal: 10,\n      borderRadius: 14,\n      backgroundColor: colors.accent,\n    },\n    lockChipText: { fontFamily: fonts.semibold, fontSize: 12, color: onVideo.dark },\n  };\n}\n"
   }
  ]
 }
