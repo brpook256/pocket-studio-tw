@@ -115,7 +115,29 @@ def main() -> None:
         assert "相簿下載即將推出" in album
         brand = (root / "Apps/Mobile/src/features/startup/brand.ts").read_text(encoding="utf-8")
         assert "Pocket Studio TW" in brand
-        print("content checks: hero, zh home, album banner, brand OK")
+        # Increment 2: discovery, Wi-Fi picker, picture host, zh-TW depth.
+        station = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
+        for needle in ("arp_candidates", "probe_identities", "nearby_networks",
+                       "networks_from_netsh", "相機已連上 Wi-Fi"):
+            assert needle in station, f"station.rs missing {needle}"
+        lan = (root / "Apps/Desktop/crates/opc-camera/src/lan.rs").read_text(encoding="utf-8")
+        assert "pub fn probe_identities" in lan and "pub fn session_opens" in lan
+        homewifi = (root / "Apps/Desktop/crates/pm-controller/src/homewifi.rs").read_text(encoding="utf-8")
+        assert "192, 168, 137, 1" in homewifi, "hotspot host adapter must be searched"
+        assert 'starts_with("IPv4 Address")' not in homewifi, "ipconfig parsing must not match English labels"
+        surface = (root / "Apps/Desktop/crates/pm-surface/src/lib.rs").read_text(encoding="utf-8")
+        assert "_ if cfg!(windows) => Self::TopLevel" in surface, "Windows picture host must default to top-level"
+        picker = (root / "Apps/Mobile/src/features/pairing/WifiPicker.tsx").read_text(encoding="utf-8")
+        assert "station_wifi_scan" in picker and "附近的 Wi-Fi" in picker
+        setup = (root / "Apps/Mobile/src/features/pairing/SetupFlow.tsx").read_text(encoding="utf-8")
+        assert "<WifiPicker" in setup and "手動輸入名稱" in setup and "已加入 ·" in setup
+        hole = (root / "Apps/Mobile/src/features/picture/desktop/DesktopPictureHole.tsx").read_text(encoding="utf-8")
+        assert "picture://error" in hole and "監看畫面引擎失敗" in hole
+        pair = (root / "Apps/Mobile/src/features/pairing/PairScreen.tsx").read_text(encoding="utf-8")
+        assert "配對相機" in pair and "Pair a camera" not in pair
+        extras = (root / "Apps/Mobile/src/features/pairing/desktop/DesktopPairExtras.tsx").read_text(encoding="utf-8")
+        assert "回到相機 Wi-Fi" in extras and ">忘記</Text>" in extras
+        print("content checks: hero, zh home, album banner, brand, discovery, picker, picture OK")
     print("SIMULATION OK")
 
 
