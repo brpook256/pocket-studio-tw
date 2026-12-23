@@ -1629,11 +1629,6 @@
   },
   {
    "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
-   "old": "'This camera cannot track'",
-   "new": "'這台相機不支援追蹤'"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
    "old": "'Gimbal unlocked'",
    "new": "'雲台已解鎖'"
   },
@@ -2193,6 +2188,26 @@
    "file": "Apps/Mobile/src/features/shell/Sidebar.tsx",
    "old": "  const tint = selected && !glassOn ? colors.inkForeground : colors.foreground;",
    "new": "  const tint = '#1A1A1A'; // Pocket Studio TW light sidebar"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
+   "old": "        if (p.tapToTrack && s.capabilities.tracking && s.tracking.available) {\n          session.control.startTracking(pt).catch(() => {});\n          return;\n        }\n        if (p.tapToFocus || s.focus.mode !== 'mf') session.control.focusAt(pt).catch(() => {});",
+   "new": "        // Pocket Studio TW: single click always tap-to-focus (Mimo\n        // behaviour the operator expects). Tracking is drag-a-box only;\n        // a point startTracking was refused with DRAG A BOX anyway.\n        session.control.focusAt(pt).catch(() => {});"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/feed/FeedGestureWell.tsx",
+   "old": "accessibilityLabel=\"Live picture. Tap to track or focus, hold and drag to draw a tracking box.\"",
+   "new": "accessibilityLabel=\"監看畫面。點按對焦，拖曳框選主體追蹤。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/command.rs",
+   "old": "                return refuse(\"DRAG A BOX AROUND THE SUBJECT\");",
+   "new": "                return refuse(\"請拖曳框選要追蹤的主體\");"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/command.rs",
+   "old": "                return refuse(\"FRAME TOO SMALL\");",
+   "new": "                return refuse(\"框選範圍太小\");"
   }
  ]
 }
