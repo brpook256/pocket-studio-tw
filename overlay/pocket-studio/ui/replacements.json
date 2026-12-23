@@ -6142,6 +6142,137 @@
    "file": "Apps/Mobile/src/state/assists.ts",
    "old": "  GUIDES: 'Guides',\n  GRID: 'Grid',\n  CROSS: 'Crosshair',\n  LEVEL: 'Level',\n  'DE-SQ': 'Anamorphic Desqueeze',\n  MIRROR: 'Mirror',",
    "new": "  GUIDES: '輔助線',\n  GRID: '格線',\n  CROSS: '十字線',\n  LEVEL: '水平儀',\n  'DE-SQ': '還原變形',\n  MIRROR: '鏡像',"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/presets.rs",
+   "old": "pub struct Presets {\n    pub slots: [Option<Waypoint>; SLOTS],",
+   "new": "pub struct Presets {\n    pub slots: [Option<Waypoint>; SLOTS],\n    /// Pocket Studio TW: zoom factor saved with each slot (PTZ memory).\n    pub zooms: [Option<f64>; SLOTS],",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/presets.rs",
+   "old": "        Self {\n            slots: [None; SLOTS],\n            seconds: DEFAULT_SECONDS,\n        }",
+   "new": "        Self {\n            slots: [None; SLOTS],\n            zooms: [None; SLOTS],\n            seconds: DEFAULT_SECONDS,\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/presets.rs",
+   "old": "            if let Some(pose) = slot {\n                out.push_str(&format!(\n                    \"slot{}={},{},{}\\n\",\n                    index + 1,\n                    pose.yaw,\n                    pose.pitch,\n                    pose.native_pitch\n                ));\n            }",
+   "new": "            if let Some(pose) = slot {\n                match self.zooms[index] {\n                    Some(zoom) => out.push_str(&format!(\n                        \"slot{}={},{},{},{}\\n\",\n                        index + 1,\n                        pose.yaw,\n                        pose.pitch,\n                        pose.native_pitch,\n                        zoom\n                    )),\n                    None => out.push_str(&format!(\n                        \"slot{}={},{},{}\\n\",\n                        index + 1,\n                        pose.yaw,\n                        pose.pitch,\n                        pose.native_pitch\n                    )),\n                }\n            }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/presets.rs",
+   "old": "                if (1..=SLOTS).contains(&number) && parts.len() == 3 {\n                    let pose = Waypoint {\n                        yaw: parts[0],\n                        pitch: parts[1],\n                        native_pitch: parts[2],\n                    };\n                    if pose.is_reachable() {\n                        presets.slots[number - 1] = Some(pose);\n                    }\n                }",
+   "new": "                if (1..=SLOTS).contains(&number) && (parts.len() == 3 || parts.len() == 4) {\n                    let pose = Waypoint {\n                        yaw: parts[0],\n                        pitch: parts[1],\n                        native_pitch: parts[2],\n                    };\n                    if pose.is_reachable() {\n                        presets.slots[number - 1] = Some(pose);\n                        presets.zooms[number - 1] = parts\n                            .get(3)\n                            .copied()\n                            .filter(|zoom| zoom.is_finite() && (1.0..=12.0).contains(zoom));\n                    }\n                }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "pub struct Pose {\n    pub yaw: f64,\n    pub pitch: f64,\n}",
+   "new": "pub struct Pose {\n    pub yaw: f64,\n    pub pitch: f64,\n    /// PTZ preset zoom, when this pose came from a preset slot.\n    pub zoom: Option<f64>,\n}"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        Self {\n            yaw: point.yaw,\n            pitch: point.pitch,\n        }",
+   "new": "        Self {\n            yaw: point.yaw,\n            pitch: point.pitch,\n            zoom: None,\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        self.presets.slots[slot] = Some(live);\n        self.persist_presets();",
+   "new": "        self.presets.slots[slot] = Some(live);\n        self.presets.zooms[slot] = Some(self.zoom);\n        self.persist_presets();"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        if let Some(entry) = self.presets.slots.get_mut(slot) {\n            *entry = None;",
+   "new": "        if let Some(entry) = self.presets.slots.get_mut(slot) {\n            *entry = None;\n            self.presets.zooms[slot] = None;",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        self.preset_cursor = Some(slot);\n        self.notice(format!(\"PRESET {}\", slot + 1), \"info\");\n        out",
+   "new": "        if let Some(zoom) = self.presets.zooms[slot] {\n            out.push(Command::ZoomFactor(zoom));\n            self.zoom = zoom;\n        }\n        self.preset_cursor = Some(slot);\n        self.notice(format!(\"PRESET {}\", slot + 1), \"info\");\n        out",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        let mut slots = [None; presets::SLOTS];\n        for (slot, saved) in slots.iter_mut().zip(self.presets.slots.iter()) {\n            *slot = saved.map(Pose::from);\n        }",
+   "new": "        let mut slots = [None; presets::SLOTS];\n        for (index, (slot, saved)) in slots.iter_mut().zip(self.presets.slots.iter()).enumerate() {\n            *slot = saved.map(|pose| Pose {\n                zoom: self.presets.zooms[index],\n                ..Pose::from(pose)\n            });\n        }"
+  },
+  {
+   "file": "Apps/Mobile/src/camera/desktop/input.ts",
+   "old": "export interface DesktopPose {\n  yaw: number;\n  pitch: number;\n}",
+   "new": "export interface DesktopPose {\n  yaw: number;\n  pitch: number;\n  zoom?: number | null;\n}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "function PresetRow({ slot, pose, disabled }: { slot: number; pose: { yaw: number; pitch: number } | null; disabled: boolean }) {",
+   "new": "function PresetRow({ slot, pose, disabled }: { slot: number; pose: { yaw: number; pitch: number; zoom?: number | null } | null; disabled: boolean }) {"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        {pose ? `Pan ${angleLabel(pose.yaw)} · Tilt ${angleLabel(pose.pitch)}` : 'Empty'}",
+   "new": "        {pose ? `水平 ${angleLabel(pose.yaw)} · 俯仰 ${angleLabel(pose.pitch)}${pose.zoom ? ` · ${pose.zoom.toFixed(1)}x` : ''}` : '空'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "          accessibilityLabel={`Clear preset ${name}`}",
+   "new": "          accessibilityLabel={`清除記憶點 ${name}`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        accessibilityLabel={`Save preset ${name} here`}",
+   "new": "        accessibilityLabel={`儲存記憶點 ${name}（長按覆寫）`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        onPress={() => {\n          haptics.medium();\n          presetSave(slot).catch(() => {});\n        }}",
+   "new": "        onPress={() => {\n          haptics.medium();\n          presetSave(slot).catch(() => {});\n        }}\n        onLongPress={() => {\n          haptics.medium();\n          presetSave(slot).catch(() => {});\n        }}",
+   "insert": true
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        <Text style={styles.keyLabel}>Save</Text>",
+   "new": "        <Text style={styles.keyLabel}>儲存</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        accessibilityLabel={`Go to preset ${name} (key ${name})`}",
+   "new": "        accessibilityLabel={`前往記憶點 ${name}（按鍵 ${name}）`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        <Text style={[styles.keyLabel, set && styles.keyLabelPrimary]}>Go</Text>",
+   "new": "        <Text style={[styles.keyLabel, set && styles.keyLabelPrimary]}>前往</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "      <FieldLabel>Presets</FieldLabel>",
+   "new": "      <FieldLabel>PTZ 記憶點（點前往、長按儲存覆寫）</FieldLabel>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "        <FieldLabel>Recall · {secondsLabel(seconds)}</FieldLabel>",
+   "new": "        <FieldLabel>移動時間 · {secondsLabel(seconds)}</FieldLabel>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx",
+   "old": "          accessibilityLabel=\"Preset recall time\"",
+   "new": "          accessibilityLabel=\"記憶點移動時間\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "import { DesktopGestureRows } from './DesktopGestureRows';",
+   "new": "import { DesktopGestureRows } from './DesktopGestureRows';\nimport { GimbalPresets } from './GimbalPresets';",
+   "insert": true
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "export function LiveGimbalPanel({ notice }: { notice: (m: string, tone?: 'info' | 'warning' | 'error' | 'success') => void }) {\n  const styles = useThemedStyles(createStyles);\n  const { gimbal } = useCameraSession();",
+   "new": "export function LiveGimbalPanel({ notice }: { notice: (m: string, tone?: 'info' | 'warning' | 'error' | 'success') => void }) {\n  const styles = useThemedStyles(createStyles);\n  const { gimbal, control } = useCameraSession();\n  const exposure = useCamera((s) => s.exposure);\n  const recording = useCamera((s) => s.recording.recording);\n  // Pocket Studio TW black-frame marker: darkest exposure for ~1 s while\n  // recording, then restore the exact prior exposure. ISO minimum +\n  // fastest shutter is the darkest the body can be driven over DUML;\n  // in very bright scenes it may be near-black rather than pure black.\n  const blackMarker = async () => {\n    const prior = { ...exposure };\n    const isoMin = Math.min(...(prior.isoOptions.length ? prior.isoOptions : [100]));\n    const shutterMax = Math.max(...(prior.shutterOptions.length ? prior.shutterOptions : [8000]));\n    try {\n      await control.setExposureMode('manual');\n      await control.setIso(isoMin);\n      await control.setShutter(shutterMax);\n      notice('黑畫面標記中…', 'info');\n      await new Promise((resolve) => setTimeout(resolve, 1000));\n    } finally {\n      if (prior.mode === 'auto') {\n        await control.setExposureMode('auto').catch(() => {});\n      } else {\n        if (prior.iso != null) await control.setIso(prior.isoAuto ? 'auto' : prior.iso).catch(() => {});\n        if (prior.shutterDenom != null)\n          await control.setShutter(prior.shutterAuto ? 'auto' : prior.shutterDenom).catch(() => {});\n      }\n      await control.setEv(prior.ev).catch(() => {});\n      notice('曝光已還原', 'success');\n    }\n  };"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx",
+   "old": "      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}",
+   "new": "      <PanelHeading>PTZ 記憶點</PanelHeading>\n      <View style={styles.pad}>\n        <GimbalPresets />\n      </View>\n      <PanelRow\n        testID=\"monitor.gimbal.blackMarker\"\n        icon={Target02Icon}\n        title=\"黑畫面標記\"\n        onPress={recording ? () => void blackMarker() : undefined}\n      >\n        <RowValue value={recording ? '插入 1 秒' : '錄影時可用'} />\n      </PanelRow>\n      {desktopCameraEnabled || gesturesAvailable() ? <DesktopGestureRows /> : null}",
+   "insert": true
   }
  ]
 }
