@@ -2488,6 +2488,96 @@
    "file": "Apps/Desktop/crates/pm-desktop/src/station.rs",
    "old": "        std::thread::sleep(Duration::from_secs(2));\n    }\n}",
    "new": "        std::thread::sleep(Duration::from_secs(1));\n    }\n}"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "pub const REPLY_TIMEOUT: f64 = 12.0;",
+   "new": "pub const REPLY_TIMEOUT: f64 = 20.0; // Pocket Studio TW: longer after camera reboot"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "    verify_reads: u32,\n    attempt: u32,\n}",
+   "new": "    verify_reads: u32,\n    attempt: u32,\n    identity_retries: u32,\n}"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "            verify_reads: 0,\n            attempt: 0,\n        }",
+   "new": "            verify_reads: 0,\n            attempt: 0,\n            identity_retries: 0,\n        }"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "            (_, StationInput::Timeout) => {\n                self.fail(\"The camera stopped answering over Bluetooth. Bring it closer and try again.\");\n            }",
+   "new": "            (StationStep::Identity, StationInput::Timeout) if self.identity_retries < 3 => {\n                // Pocket Studio TW: after a power-off/reboot the camera may\n                // answer BLE slowly; retry identity instead of failing.\n                self.identity_retries += 1;\n                self.schedule(StationStep::Identity, \"重新讀取相機身分\", 2.0, now);\n            }\n            (_, StationInput::Timeout) => {\n                self.fail(\"相機藍牙沒有回應。請確認相機已開機、螢幕亮著，靠近電腦再試一次。\");\n            }"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Reading the camera's identity\"",
+   "new": "\"讀取相機身分\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Selecting video mode\"",
+   "new": "\"切換影片模式\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Asking the camera's Wi-Fi role\"",
+   "new": "\"詢問相機 Wi-Fi 模式\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Switching the camera to your Wi-Fi\"",
+   "new": "\"讓相機連上你的 Wi-Fi\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Waiting for the camera's radio\"",
+   "new": "\"等待相機無線啟動\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Joining your Wi-Fi\"",
+   "new": "\"連上你的 Wi-Fi\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Retrying the Wi-Fi connection\"",
+   "new": "\"重新嘗試連接 Wi-Fi\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"Waiting for the camera's Wi-Fi\"",
+   "new": "\"等待相機 Wi-Fi\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"The camera did not report its Wi-Fi identity.\"",
+   "new": "\"相機沒有回報 Wi-Fi 身分，請重開相機再試。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"This camera did not report a supported Wi-Fi mode. Joining a network is not available for it yet.\"",
+   "new": "\"這台相機不支援加入 Wi-Fi 網路。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"The camera did not accept joining a network.\"",
+   "new": "\"相機不接受加入網路，請靠近電腦再試。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"The camera's Wi-Fi is still starting. Try again with the camera nearby.\"",
+   "new": "\"相機 Wi-Fi 還在啟動，請把相機靠近電腦再試。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"The camera answered its Wi-Fi role with something this build cannot read.\"",
+   "new": "\"相機 Wi-Fi 模式回應無法判讀，請重開相機再試。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-camera/src/station.rs",
+   "old": "\"The camera could not join your Wi-Fi. Check the name and password, and that the network is in range and 2.4 GHz is on.\"",
+   "new": "\"相機無法加入你的 Wi-Fi。請確認名稱與密碼正確、訊號足夠，且 2.4 GHz 已開啟。\""
   }
  ]
 }
