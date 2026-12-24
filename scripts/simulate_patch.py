@@ -129,6 +129,11 @@ def main() -> None:
             "Apps/Mobile/src/camera/desktop/connect.ts",
             "Apps/Mobile/src/features/live/chrome/SessionRecoveryOverlay.tsx",
             "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
+            # Album diagnostic anchors must survive CRLF too.
+            "Apps/Desktop/crates/pm-desktop/src/media.rs",
+            "Apps/Desktop/crates/opc-media/src/http.rs",
+            "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
+            "Apps/Mobile/src/features/media/desktop/useDesktopMediaSync.ts",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -156,7 +161,7 @@ def main() -> None:
         assert backend.count("Pocket Studio TW 不會讓電腦加入相機的 Wi-Fi") == 2, \
             "both SoftAP join entry points must refuse (station-first gate)"
         album = (root / "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx").read_text(encoding="utf-8")
-        assert "相簿下載即將推出" in album
+        assert "縮圖、播放與下載需要相機開啟媒體服務" in album
         brand = (root / "Apps/Mobile/src/features/startup/brand.ts").read_text(encoding="utf-8")
         assert "Pocket Studio TW" in brand
         # Increment 2: discovery, Wi-Fi picker, picture host, zh-TW depth.
@@ -544,6 +549,19 @@ def main() -> None:
         cameras48 = (root / "Apps/Mobile/src/features/pairing/CamerasScreen.tsx").read_text(encoding="utf-8")
         assert "liveId === camera.id || recovering ? router.push('/live')" in cameras48
         print("content checks: auto-reconnect (persistent attempt, fresh session, teardown, parallel LAN+BLE, current Wi-Fi wins, fail-fast zh, no SoftAP, no route bounce) OK")
+        # Album: playback-entry wait, queued fetches, definitive
+        # diagnostic (entered/in_playback/tcp80/tcp7001/http_status),
+        # zh-TW status visible even when items listed.
+        media50 = (root / "Apps/Desktop/crates/pm-desktop/src/media.rs").read_text(encoding="utf-8")
+        for needle in ("media diag: playback_entered=", "thumb diag: entered_playback=",
+                       "ask_when_ready", "pending_jobs", "相機媒體服務（TCP 80）未開啟",
+                       "縮圖讀取失敗"):
+            assert needle in media50, f"media.rs missing {needle}"
+        http50 = (root / "Apps/Desktop/crates/opc-media/src/http.rs").read_text(encoding="utf-8")
+        assert "pub fn last_http_status" in http50 and "HTTP {code}" in http50
+        sync50 = (root / "Apps/Mobile/src/features/media/desktop/useDesktopMediaSync.ts").read_text(encoding="utf-8")
+        assert "error: !list.listing && list.status ? list.status : null" in sync50
+        print("content checks: album diagnostic (playback wait, queued fetch, tcp80/7001, http status, zh status) OK")
     print("SIMULATION OK")
 
 

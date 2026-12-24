@@ -25,3 +25,5 @@ Windows 電腦直接無線連 DJI Osmo Pocket 3，不靠手機：即時監看、
 - `scripts/patch-upstream.ps1` — 對上游的 patch：MSVC 路徑搜尋＋階段 2 UI 增量（錨點逐字比對、冪等、換行不敏感）
 - `scripts/simulate_patch.py` — 本機模擬套用 UI patch 並驗證錨點／冪等／CRLF
 - `overlay/pocket-studio/` — 新增模組：`diag_core.py`（階段 1 診斷核心）、`ui/OneClickHero.tsx` 與 `ui/replacements.json`（一鍵連線＋繁中 UI），隨 artifact 一起交付
+
+相簿縮圖診斷：進入相簿會先等相機確認播放模式，播放／下載工作會排隊到播放模式開啟後才送出，不再搶在相機媒體服務開啟前連線。記錄會寫入 `media diag`（playback_entered、in_playback、檔案數、TCP 80/7001）與 `thumb diag`（HTTP 狀態或未回應）。若已列出檔案但 TCP 80 未開啟，畫面會以繁體中文說明，可能是相機在共用 Wi-Fi 模式不開放媒體服務；此時請用 DJI Mimo 或讀卡機匯出，電腦不會改連相機 SoftAP。

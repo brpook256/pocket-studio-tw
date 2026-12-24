@@ -717,7 +717,7 @@
   {
    "file": "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
    "old": "  const notices = (\n    <>\n",
-   "new": "  const notices = (\n    <>\n      <View style={styles.notice}>\n        <Icon icon={Image01Icon} size={16} color={colors.mutedForeground} />\n        <Text style={[styles.noticeText, { color: colors.mutedForeground }]} numberOfLines={2}>\n          相簿下載即將推出：目前先瀏覽相機與本機片段，下載功能驗證後開放。\n        </Text>\n      </View>\n",
+   "new": "  const notices = (\n    <>\n      <View style={styles.notice}>\n        <Icon icon={Image01Icon} size={16} color={colors.mutedForeground} />\n        <Text style={[styles.noticeText, { color: colors.mutedForeground }]} numberOfLines={2}>\n          縮圖、播放與下載需要相機開啟媒體服務；若一直沒有縮圖，請保持相機螢幕亮著按重新整理，診斷會寫入記錄。\n        </Text>\n      </View>\n",
    "insert": true
   },
   {
@@ -5781,17 +5781,17 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "    in_playback: bool,\n    /// The library (or the player) is on screen.\n    open: bool,",
-   "new": "    in_playback: bool,\n    /// Last AppPresence heartbeat while the library is open (Pocket Studio\n    /// TW: playback, and with it the camera HTTP media server, drops about\n    /// a second after the announcements stop, so listing alone is not\n    /// enough to play or download afterwards in station mode).\n    presence_at: f64,\n    /// The library (or the player) is on screen.\n    open: bool,"
+   "new": "    in_playback: bool,\n    /// Last AppPresence heartbeat while the library is open (Pocket Studio\n    /// TW: playback, and with it the camera HTTP media server, drops about\n    /// a second after the announcements stop, so listing alone is not\n    /// enough to play or download afterwards in station mode).\n    presence_at: f64,\n    /// Playback entry confirmed by the last browse (diagnostic).\n    entered_playback: bool,\n    /// TCP 80 probe at browse end: is the camera HTTP media server up?\n    http80_open: Option<bool>,\n    /// First thumbnail result already logged for this browse.\n    thumb_diag_logged: bool,\n    /// Play/view/download jobs waiting for playback entry, so HTTP never\n    /// races ahead of the camera opening its media server.\n    pending_jobs: Vec<MediaJob>,\n    pending_since: f64,\n    /// The library (or the player) is on screen.\n    open: bool,"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "            in_playback: false,\n            open: false,",
-   "new": "            in_playback: false,\n            presence_at: 0.0,\n            open: false,"
+   "new": "            in_playback: false,\n            presence_at: 0.0,\n            entered_playback: false,\n            http80_open: None,\n            thumb_diag_logged: false,\n            pending_jobs: Vec::new(),\n            pending_since: 0.0,\n            open: false,"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "            tick_browse(&mut inner, now, &mut commands, &mut events);\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);",
-   "new": "            tick_browse(&mut inner, now, &mut commands, &mut events);\n            if inner.open && inner.resume.is_none() && now - inner.presence_at >= 0.8 {\n                inner.presence_at = now;\n                commands.push(Command::AppPresence);\n            }\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);"
+   "new": "            tick_browse(&mut inner, now, &mut commands, &mut events);\n            if !inner.pending_jobs.is_empty()\n                && (inner.browse.is_none() || now - inner.pending_since > 12.0)\n            {\n                let jobs = std::mem::take(&mut inner.pending_jobs);\n                log_line(\n                    \"media\",\n                    format_args!(\n                        \"media diag: dispatch {} queued fetch job(s) entered_playback={} in_playback={} http80_open={:?}\",\n                        jobs.len(),\n                        inner.entered_playback,\n                        inner.in_playback,\n                        inner.http80_open,\n                    ),\n                );\n                for job in jobs {\n                    inner.worker().ask(job);\n                }\n            }\n            if inner.open && inner.resume.is_none() && now - inner.presence_at >= 0.8 {\n                inner.presence_at = now;\n                commands.push(Command::AppPresence);\n            }\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
@@ -5806,7 +5806,7 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "            return Ok(());\n        }\n        inner.worker().ask(MediaJob::Original(file));\n        Ok(())\n    }\n\n    /// `media_sidecar`",
-   "new": "            return Ok(());\n        }\n        inner.open = true;\n        if !inner.in_playback && inner.browse.is_none() {\n            let now = self.now();\n            inner.start_browse(now);\n        }\n        inner.worker().ask(MediaJob::Original(file));\n        Ok(())\n    }\n\n    /// `media_sidecar`"
+   "new": "            return Ok(());\n        }\n        inner.open = true;\n        let now = self.now();\n        if !inner.in_playback && inner.browse.is_none() {\n            inner.start_browse(now);\n        }\n        inner.ask_when_ready(MediaJob::Original(file), now);\n        Ok(())\n    }\n\n    /// `media_sidecar`"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
@@ -5816,12 +5816,12 @@
   {
    "file": "Apps/Desktop/crates/opc-media/src/http.rs",
    "old": "    pub fn get(&self, storage: i64, path: &str) -> Result<Vec<u8>, HttpError> {\n        let response = self\n            .agent\n            .get(&model::path_url(storage, path))\n            .set(\"Accept\", \"*/*\")\n            .call()\n            .map_err(|error| HttpError(error.to_string()))?;",
-   "new": "    pub fn get(&self, storage: i64, path: &str) -> Result<Vec<u8>, HttpError> {\n        // Pocket Studio TW: in station mode the camera HTTP server only\n        // listens while playback is held open; right after entering the\n        // album it may refuse for a few seconds, so retry briefly.\n        let mut attempt = 0;\n        let response = loop {\n            match self\n                .agent\n                .get(&model::path_url(storage, path))\n                .set(\"Accept\", \"*/*\")\n                .call()\n            {\n                Ok(response) => break response,\n                Err(error) => {\n                    attempt += 1;\n                    let text = error.to_string();\n                    if attempt >= 8 || !(text.contains(\"10061\") || text.contains(\"refused\") || text.contains(\"timed out\")) {\n                        return Err(HttpError(text));\n                    }\n                    std::thread::sleep(Duration::from_secs(1));\n                }\n            }\n        };"
+   "new": "    pub fn get(&self, storage: i64, path: &str) -> Result<Vec<u8>, HttpError> {\n        // Pocket Studio TW: in station mode the camera HTTP server only\n        // listens while playback is held open; right after entering the\n        // album it may refuse for a few seconds, so retry briefly.\n        let mut attempt = 0;\n        let response = loop {\n            match self\n                .agent\n                .get(&model::path_url(storage, path))\n                .set(\"Accept\", \"*/*\")\n                .call()\n            {\n                Ok(response) => {\n                    self.note_status(Some(response.status()));\n                    break response;\n                }\n                Err(error) => {\n                    attempt += 1;\n                    let text = self.describe(error);\n                    if attempt >= 8 || !(text.contains(\"10061\") || text.contains(\"refused\") || text.contains(\"timed out\")) {\n                        return Err(HttpError(text));\n                    }\n                    std::thread::sleep(Duration::from_secs(1));\n                }\n            }\n        };"
   },
   {
    "file": "Apps/Desktop/crates/opc-media/src/http.rs",
    "old": "        for storage in memo.order(file, path) {\n            let response = match self\n                .agent\n                .get(&model::path_url(storage, path))\n                .set(\"Accept\", \"*/*\")\n                .call()\n            {\n                Ok(response) => response,\n                Err(error) => {\n                    last = HttpError(error.to_string());\n                    continue;\n                }\n            };",
-   "new": "        for storage in memo.order(file, path) {\n            let mut attempt = 0;\n            let response = loop {\n                match self\n                    .agent\n                    .get(&model::path_url(storage, path))\n                    .set(\"Accept\", \"*/*\")\n                    .call()\n                {\n                    Ok(response) => break Some(response),\n                    Err(error) => {\n                        attempt += 1;\n                        let text = error.to_string();\n                        last = HttpError(text.clone());\n                        if attempt >= 8 || !(text.contains(\"10061\") || text.contains(\"refused\") || text.contains(\"timed out\")) {\n                            break None;\n                        }\n                        std::thread::sleep(Duration::from_secs(1));\n                    }\n                }\n            };\n            let Some(response) = response else { continue };"
+   "new": "        for storage in memo.order(file, path) {\n            let mut attempt = 0;\n            let response = loop {\n                match self\n                    .agent\n                    .get(&model::path_url(storage, path))\n                    .set(\"Accept\", \"*/*\")\n                    .call()\n                {\n                    Ok(response) => {\n                        self.note_status(Some(response.status()));\n                        break Some(response);\n                    }\n                    Err(error) => {\n                        attempt += 1;\n                        let text = self.describe(error);\n                        last = HttpError(text.clone());\n                        if attempt >= 8 || !(text.contains(\"10061\") || text.contains(\"refused\") || text.contains(\"timed out\")) {\n                            break None;\n                        }\n                        std::thread::sleep(Duration::from_secs(1));\n                    }\n                }\n            };\n            let Some(response) = response else { continue };"
   },
   {
    "file": "Apps/Mobile/src/features/markers/MetaSheets.tsx",
@@ -6317,7 +6317,7 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "        inner.library.listed(files);\n    }\n    if finished {\n        inner.browse = None;\n        inner.library.listing = false;\n        if inner.library.files.is_empty() && inner.library.status.is_empty() {\n",
-   "new": "        inner.library.listed(files);\n    }\n    if finished {\n        let entered = inner\n            .browse\n            .as_ref()\n            .map(|b| b.entered_playback())\n            .unwrap_or(false);\n        let host = opc_media::model::host();\n        log_line(\n            \"media\",\n            format_args!(\n                \"browse done entered={entered} in_playback={} files={} host={host} tcp80={} tcp7001={}\",\n                inner.in_playback,\n                inner.library.files.len(),\n                probe_port(&host, 80),\n                probe_port(&host, 7001),\n            ),\n        );\n        if !entered && inner.library.status.is_empty() {\n            inner.library.status =\n                \"相機未進入相簿模式，列表可能為快取；縮圖與播放可能無法使用。\".to_string();\n        }\n        inner.browse = None;\n        inner.library.listing = false;\n        if inner.library.files.is_empty() && inner.library.status.is_empty() {\n"
+   "new": "        inner.library.listed(files);\n    }\n    if finished {\n        let entered = inner\n            .browse\n            .as_ref()\n            .map(|b| b.entered_playback())\n            .unwrap_or(false);\n        let host = opc_media::model::host();\n        let tcp80 = probe_port(&host, 80);\n        let tcp7001 = probe_port(&host, 7001);\n        inner.entered_playback = entered;\n        inner.http80_open = Some(tcp80 == \"open\");\n        log_line(\n            \"media\",\n            format_args!(\n                \"media diag: playback_entered={entered} in_playback={} files={} host={host} tcp80={tcp80} tcp7001={tcp7001}\",\n                inner.in_playback,\n                inner.library.files.len(),\n            ),\n        );\n        if inner.library.status.is_empty() && !inner.library.files.is_empty() {\n            if tcp80 != \"open\" {\n                inner.library.status = format!(\n                    \"已列出 {} 個檔案，但相機媒體服務（TCP 80）未開啟，縮圖、播放與下載暫時無法使用。診斷已寫入記錄；請保持相機螢幕亮著並按重新整理。若仍未開啟，可能是相機在共用 Wi-Fi 模式不開放媒體服務，請用 DJI Mimo 或讀卡機匯出。\",\n                    inner.library.files.len()\n                );\n            } else if !entered {\n                inner.library.status =\n                    \"相機未確認進入相簿模式，列表可能為快取；縮圖與播放可能無法使用。\".to_string();\n            }\n        }\n        inner.browse = None;\n        inner.library.listing = false;\n        if inner.library.files.is_empty() && inner.library.status.is_empty() {\n"
   },
   {
    "file": "Apps/Mobile/src/camera/desktop/picture.ts",
@@ -7245,6 +7245,66 @@
    "file": "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
    "old": "      return i > phaseIndex(prev) ? phase : prev;\n    });\n  }, [phase, connection.detail, connection.error]);\n\n  // Live: remember the camera, then open the monitor.\n  useEffect(() => {\n",
    "new": "      return i > phaseIndex(prev) ? phase : prev;\n    });\n  }, [phase, connection.detail, connection.error]);\n\n  // A drop after live (power cycle) re-arms navigation, so the\n  // auto-reconnect recovery can open the monitor again exactly once\n  // instead of bouncing between home and live.\n  useEffect(() => {\n    if (phase === 'recovering' || phase === 'failed' || phase === 'disconnected') {\n      navigated.current = false;\n    }\n  }, [phase]);\n\n  // Live: remember the camera, then open the monitor.\n  useEffect(() => {\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/http.rs",
+   "old": "use std::fs::File;\nuse std::io::{Read, Write};\nuse std::path::Path;\nuse std::time::Duration;\n\nuse crate::model::{self, MediaFile};\n",
+   "new": "use std::fs::File;\nuse std::io::{Read, Write};\nuse std::path::Path;\nuse std::sync::{Arc, Mutex};\nuse std::time::Duration;\n\nuse crate::model::{self, MediaFile};\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/http.rs",
+   "old": "#[derive(Debug, Clone)]\npub struct MediaHttp {\n    agent: ureq::Agent,\n}\n\nimpl Default for MediaHttp {\n",
+   "new": "#[derive(Debug, Clone)]\npub struct MediaHttp {\n    agent: ureq::Agent,\n    /// Last HTTP status the camera answered (diagnostic: distinguishes a\n    /// refused TCP 80 from an HTTP error page in station mode).\n    last_status: Arc<Mutex<Option<u16>>>,\n}\n\nimpl Default for MediaHttp {\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/http.rs",
+   "old": "            .timeout_read(Duration::from_secs(30))\n            .timeout_write(Duration::from_secs(30))\n            .build();\n        Self { agent }\n    }\n\n    /// GETs a whole asset from one store.\n",
+   "new": "            .timeout_read(Duration::from_secs(30))\n            .timeout_write(Duration::from_secs(30))\n            .build();\n        Self {\n            agent,\n            last_status: Arc::new(Mutex::new(None)),\n        }\n    }\n\n    pub fn last_http_status(&self) -> Option<u16> {\n        self.last_status.lock().ok().and_then(|s| *s)\n    }\n\n    fn note_status(&self, status: Option<u16>) {\n        if let Ok(mut slot) = self.last_status.lock() {\n            *slot = status;\n        }\n    }\n\n    fn describe(&self, error: ureq::Error) -> String {\n        match error {\n            ureq::Error::Status(code, _) => {\n                self.note_status(Some(code));\n                format!(\"HTTP {code}\")\n            }\n            other => {\n                self.note_status(None);\n                other.to_string()\n            }\n        }\n    }\n\n    /// GETs a whole asset from one store.\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/opc-media/src/http.rs",
+   "old": "            .set(\"Accept\", \"*/*\")\n            .set(\"Range\", &format!(\"bytes={from}-{to}\"))\n            .call()\n            .map_err(|error| HttpError(error.to_string()))?;\n        let mut bytes = Vec::new();\n        response\n            .into_reader()\n",
+   "new": "            .set(\"Accept\", \"*/*\")\n            .set(\"Range\", &format!(\"bytes={from}-{to}\"))\n            .call()\n            .map_err(|error| HttpError(self.describe(error)))?;\n        self.note_status(Some(response.status()));\n        let mut bytes = Vec::new();\n        response\n            .into_reader()\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "    fn payload(&self) -> ListPayload {\n        let status = if self.library.listing {\n            if self.library.files.is_empty() {\n                \"Listing the card…\".to_string()\n            } else {\n                format!(\"{} files · listing more…\", self.library.files.len())\n            }\n        } else {\n            self.library.status.clone()\n",
+   "new": "    fn payload(&self) -> ListPayload {\n        let status = if self.library.listing {\n            if self.library.files.is_empty() {\n                \"正在讀取相機檔案…\".to_string()\n            } else {\n                format!(\"{} 個檔案 · 讀取中…\", self.library.files.len())\n            }\n        } else {\n            self.library.status.clone()\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "\n    fn start_browse(&mut self, now: f64) {\n        self.library.listing = true;\n        self.library.status.clear();\n        self.browse = Some(Browse::start(\n            BrowseConfig {\n",
+   "new": "\n    fn start_browse(&mut self, now: f64) {\n        self.library.listing = true;\n        self.thumb_diag_logged = false;\n        self.library.status.clear();\n        self.browse = Some(Browse::start(\n            BrowseConfig {\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            },\n            now,\n        ));\n    }\n\n    fn active(&self) -> bool {\n",
+   "new": "            },\n            now,\n        ));\n    }\n\n    /// Queue a fetch until playback entry finishes (or flush at once when\n    /// already in playback): HTTP before playback opens is refused.\n    fn ask_when_ready(&mut self, job: MediaJob, now: f64) {\n        if self.in_playback && self.browse.is_none() {\n            self.worker().ask(job);\n        } else {\n            if self.pending_jobs.is_empty() {\n                self.pending_since = now;\n            }\n            self.pending_jobs.push(job);\n        }\n    }\n\n    fn active(&self) -> bool {\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            inner.start_browse(now);\n        }\n        inner.want.insert(file.path.clone(), Want::Play);\n        inner.worker().ask(MediaJob::Proxy(file));\n        Ok(())\n    }\n\n",
+   "new": "            inner.start_browse(now);\n        }\n        inner.want.insert(file.path.clone(), Want::Play);\n        inner.ask_when_ready(MediaJob::Proxy(file), now);\n        Ok(())\n    }\n\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            inner.start_browse(now);\n        }\n        inner.want.insert(file.path.clone(), Want::View);\n        inner.worker().ask(MediaJob::Photo(file));\n        Ok(())\n    }\n\n",
+   "new": "            inner.start_browse(now);\n        }\n        inner.want.insert(file.path.clone(), Want::View);\n        inner.ask_when_ready(MediaJob::Photo(file), now);\n        Ok(())\n    }\n\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "        if file.thumb_path.is_empty() {\n            return Err(\"no thumbnail\".to_string());\n        }\n        let mut thumbs = self.thumbs.lock().map_err(|e| e.to_string())?;\n        // Another request may have fetched it while this one waited.\n        if let Some(bytes) = cache.read_thumb(&file) {\n            return Ok(bytes);\n        }\n        let (http, memo) = &mut *thumbs;\n        let bytes = http\n            .fetch(memo, &file, &file.thumb_path)\n            .map_err(|error| error.to_string())?;\n        let _ = cache.write_thumb(&file, &bytes);\n        Ok(bytes)\n    }\n",
+   "new": "        if file.thumb_path.is_empty() {\n            return Err(\"no thumbnail\".to_string());\n        }\n        // Thumbnails race the album opening: wait (bounded) for playback\n        // entry instead of hitting a not-yet-listening HTTP server.\n        {\n            let deadline = Instant::now() + Duration::from_secs(8);\n            loop {\n                let (ready, browsing) = {\n                    let mut inner = self.inner.lock().map_err(|e| e.to_string())?;\n                    inner.open = true;\n                    if !inner.in_playback && inner.browse.is_none() {\n                        let now = self.now();\n                        inner.start_browse(now);\n                    }\n                    (inner.in_playback, inner.browse.is_some())\n                };\n                if ready || !browsing || Instant::now() >= deadline {\n                    break;\n                }\n                std::thread::sleep(Duration::from_millis(200));\n            }\n        }\n        let mut thumbs = self.thumbs.lock().map_err(|e| e.to_string())?;\n        // Another request may have fetched it while this one waited.\n        if let Some(bytes) = cache.read_thumb(&file) {\n            return Ok(bytes);\n        }\n        let (http, memo) = &mut *thumbs;\n        let host = opc_media::model::host();\n        let result = http.fetch(memo, &file, &file.thumb_path);\n        let http_status = http.last_http_status();\n        let first = {\n            let mut inner = self.inner.lock().map_err(|e| e.to_string())?;\n            let first = !inner.thumb_diag_logged;\n            if first {\n                inner.thumb_diag_logged = true;\n            }\n            if result.is_err() && first {\n                inner.library.status = format!(\n                    \"已列出 {} 個檔案，但縮圖讀取失敗（{}）。診斷已寫入記錄；請保持相機螢幕亮著、與電腦同一個 Wi-Fi，按重新整理再試。若仍失敗，可能是相機在共用 Wi-Fi 模式不開放媒體服務，請用 DJI Mimo 或讀卡機匯出。\",\n                    inner.library.files.len(),\n                    match http_status {\n                        Some(code) => format!(\"HTTP {code}\"),\n                        None => \"媒體服務未回應\".to_string(),\n                    }\n                );\n            }\n            first\n        };\n        if first {\n            let (entered, in_playback) = self\n                .inner\n                .lock()\n                .map(|inner| (inner.entered_playback, inner.in_playback))\n                .unwrap_or((false, false));\n            log_line(\n                \"media\",\n                format_args!(\n                    \"thumb diag: entered_playback={entered} in_playback={in_playback} host={host} tcp80={} tcp7001={} http_status={http_status:?} result={}\",\n                    probe_port(&host, 80),\n                    probe_port(&host, 7001),\n                    match &result {\n                        Ok(bytes) => format!(\"ok {} bytes\", bytes.len()),\n                        Err(error) => format!(\"err {error}\"),\n                    },\n                ),\n            );\n            if result.is_err() {\n                if let Ok(inner) = self.inner.lock() {\n                    let _ = self.app.emit(\"media://list\", inner.payload());\n                }\n            }\n        }\n        let bytes = result.map_err(|error| error.to_string())?;\n        let _ = cache.write_thumb(&file, &bytes);\n        Ok(bytes)\n    }\n"
+  },
+  {
+   "file": "Apps/Mobile/src/features/media/desktop/useDesktopMediaSync.ts",
+   "old": "  useMediaLibrary.setState({\n    items: list.items,\n    status: list.items.length || !list.listing ? (list.items.length || !list.status ? 'ready' : 'error') : store.status,\n    error: !list.items.length && !list.listing && list.status ? list.status : null,\n    refreshing: list.listing && list.items.length > 0,\n    selected: store.selected.filter((id) => ids.has(id)),\n  });\n",
+   "new": "  useMediaLibrary.setState({\n    items: list.items,\n    status: list.items.length || !list.listing ? (list.items.length || !list.status ? 'ready' : 'error') : store.status,\n    // Keep a diagnostic status visible even when items listed (e.g. 45 files\n    // but the camera HTTP media server never opened: no thumbnails).\n    error: !list.listing && list.status ? list.status : null,\n    refreshing: list.listing && list.items.length > 0,\n    selected: store.selected.filter((id) => ids.has(id)),\n  });\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "                \"The camera listed nothing. A Pocket 3 lists only after playback opens; try Refresh.\"",
+   "new": "                \"相機沒有列出檔案。請保持相機螢幕亮著，按重新整理再試。\""
   }
  ]
 }
