@@ -239,6 +239,7 @@ def main() -> None:
         assert surface.count("HWND_BOTTOM") >= 3, \
             "child picture HWND must re-assert HWND_BOTTOM on attach/resize/inset"
         assert "SWP_NOZORDER" not in surface, "stale z-order trust must be gone"
+        assert "WS_CHILD | WS_CLIPSIBLINGS" not in surface and "WS_CHILD, WS_CLIPSIBLINGS" not in surface, "WebView2 sibling would clip picture child to nothing (Run47 transparent)"
         print("content checks: mica off on Windows, inset 0, layout/resize/watchdog log, black child brush + HWND_BOTTOM OK")
 
         # Run #37: AMD white monitor + reset defaults. Windows defaults to
