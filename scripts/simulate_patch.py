@@ -562,6 +562,11 @@ def main() -> None:
         sync50 = (root / "Apps/Mobile/src/features/media/desktop/useDesktopMediaSync.ts").read_text(encoding="utf-8")
         assert "error: !list.listing && list.status ? list.status : null" in sync50
         print("content checks: album diagnostic (playback wait, queued fetch, tcp80/7001, http status, zh status) OK")
+        assert "return-to-live: stray playback detected" in media50
+        assert "return-to-live: sent exit-playback" in media50
+        live50 = (root / "Apps/Mobile/src/features/live/LiveScreen.tsx").read_text(encoding="utf-8")
+        assert "session.media.resumeLive()" in live50
+        print("content checks: album->live exit-playback (mount, stray watchdog, logged) OK")
     print("SIMULATION OK")
 
 

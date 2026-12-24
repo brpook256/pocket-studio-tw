@@ -5781,12 +5781,12 @@
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "    in_playback: bool,\n    /// The library (or the player) is on screen.\n    open: bool,",
-   "new": "    in_playback: bool,\n    /// Last AppPresence heartbeat while the library is open (Pocket Studio\n    /// TW: playback, and with it the camera HTTP media server, drops about\n    /// a second after the announcements stop, so listing alone is not\n    /// enough to play or download afterwards in station mode).\n    presence_at: f64,\n    /// Playback entry confirmed by the last browse (diagnostic).\n    entered_playback: bool,\n    /// TCP 80 probe at browse end: is the camera HTTP media server up?\n    http80_open: Option<bool>,\n    /// First thumbnail result already logged for this browse.\n    thumb_diag_logged: bool,\n    /// Play/view/download jobs waiting for playback entry, so HTTP never\n    /// races ahead of the camera opening its media server.\n    pending_jobs: Vec<MediaJob>,\n    pending_since: f64,\n    /// The library (or the player) is on screen.\n    open: bool,"
+   "new": "    in_playback: bool,\n    /// Last AppPresence heartbeat while the library is open (Pocket Studio\n    /// TW: playback, and with it the camera HTTP media server, drops about\n    /// a second after the announcements stop, so listing alone is not\n    /// enough to play or download afterwards in station mode).\n    presence_at: f64,\n    /// Playback entry confirmed by the last browse (diagnostic).\n    entered_playback: bool,\n    /// TCP 80 probe at browse end: is the camera HTTP media server up?\n    http80_open: Option<bool>,\n    /// First thumbnail result already logged for this browse.\n    thumb_diag_logged: bool,\n    /// Play/view/download jobs waiting for playback entry, so HTTP never\n    /// races ahead of the camera opening its media server.\n    pending_jobs: Vec<MediaJob>,\n    pending_since: f64,\n    /// The album was opened since the last return-to-live.\n    was_in_album: bool,\n    /// Last stray-playback watchdog start (throttle).\n    stray_at: f64,\n    /// The library (or the player) is on screen.\n    open: bool,"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "            in_playback: false,\n            open: false,",
-   "new": "            in_playback: false,\n            presence_at: 0.0,\n            entered_playback: false,\n            http80_open: None,\n            thumb_diag_logged: false,\n            pending_jobs: Vec::new(),\n            pending_since: 0.0,\n            open: false,"
+   "new": "            in_playback: false,\n            presence_at: 0.0,\n            entered_playback: false,\n            http80_open: None,\n            thumb_diag_logged: false,\n            pending_jobs: Vec::new(),\n            pending_since: 0.0,\n            was_in_album: false,\n            stray_at: 0.0,\n            open: false,"
   },
   {
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
@@ -6930,7 +6930,7 @@
   {
    "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
    "old": "  // A fresh live view starts at DISP 1, unlocked, nothing open.\n  useEffect(() => {\n    useLiveUi.getState().reset();\n  }, []);",
-   "new": "  // A fresh live view starts at DISP 1, unlocked, nothing open.\n  useEffect(() => {\n    invoke('diagnostics_log', { message: 'frontend live-screen mounted' }).catch(() => {});\n    useLiveUi.getState().reset();\n    return () => {\n      invoke('diagnostics_log', { message: 'frontend live-screen unmounted' }).catch(() => {});\n    };\n  }, []);"
+   "new": "  // A fresh live view starts at DISP 1, unlocked, nothing open.\n  useEffect(() => {\n    invoke('diagnostics_log', { message: 'frontend live-screen mounted' }).catch(() => {});\n    // Arriving on live view after the album: make sure the camera leaves\n    // playback mode (backend skips when it was never in playback).\n    session.media.resumeLive().catch(() => {});\n    useLiveUi.getState().reset();\n    return () => {\n      invoke('diagnostics_log', { message: 'frontend live-screen unmounted' }).catch(() => {});\n    };\n  }, []);"
   },
   {
    "file": "Apps/Desktop/crates/pm-surface/src/lib.rs",
@@ -7305,6 +7305,26 @@
    "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
    "old": "                \"The camera listed nothing. A Pocket 3 lists only after playback opens; try Refresh.\"",
    "new": "                \"相機沒有列出檔案。請保持相機螢幕亮著，按重新整理再試。\""
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            };\n        };\n        inner.open = true;\n        inner.resume = None;\n        if !inner.loaded {\n            inner.loaded = true;\n",
+   "new": "            };\n        };\n        inner.open = true;\n        inner.was_in_album = true;\n        inner.resume = None;\n        if !inner.loaded {\n            inner.loaded = true;\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "            player.close();\n        }\n        if let Ok(mut inner) = self.inner.lock() {\n            inner.open = false;\n            inner.browse = None;\n            inner.library.listing = false;\n",
+   "new": "            player.close();\n        }\n        if let Ok(mut inner) = self.inner.lock() {\n            // Leaving the album (or arriving on live view) must exit the\n            // camera's playback mode; skip only when it was never entered.\n            if !inner.in_playback && !inner.entered_playback && !inner.was_in_album {\n                log_line(\"media\", \"return-to-live skipped: camera not in playback\");\n                inner.open = false;\n                return;\n            }\n            log_line(\n                \"media\",\n                format_args!(\n                    \"return-to-live: exit-playback loop started in_playback={} entered={} was_in_album={}\",\n                    inner.in_playback, inner.entered_playback, inner.was_in_album\n                ),\n            );\n            inner.open = false;\n            inner.browse = None;\n            inner.library.listing = false;\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "                commands.push(Command::AppPresence);\n            }\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);\n            tick_resume(app, &mut inner, now, &mut commands);\n            let player_open = app\n                .try_state::<PlayerService>()\n",
+   "new": "                commands.push(Command::AppPresence);\n            }\n            drain_worker(&mut inner, now, &mut events, &mut player_jobs);\n            // Stray playback: album closed / reconnected while the camera\n            // still reports playback and nobody is browsing — exit it.\n            if !inner.open\n                && inner.in_playback\n                && inner.browse.is_none()\n                && inner.resume.is_none()\n                && now - inner.stray_at > 5.0\n            {\n                inner.stray_at = now;\n                inner.was_in_album = true;\n                inner.resume = Some(Resume {\n                    attempt: 0,\n                    started: now,\n                    last_sent: now - RESUME_PERIOD,\n                    exit_acked: false,\n                });\n                inner.last_live = None;\n                log_line(\n                    \"media\",\n                    \"return-to-live: stray playback detected off-album, exit-playback loop started\",\n                );\n            }\n            tick_resume(app, &mut inner, now, &mut commands);\n            let player_open = app\n                .try_state::<PlayerService>()\n"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
+   "old": "        ResumeAction::ExitPlayback => {\n            resume.attempt += 1;\n            commands.push(Command::ExitPlayback);\n        }\n        ResumeAction::EnableLiveView => {\n            resume.attempt += 1;\n            commands.push(Command::LiveViewEnable);\n            log_line(\"link\", \"enable reason=media-resume\");\n        }\n        ResumeAction::Done => inner.resume = None,\n    }\n    if inner.resume.is_some_and(|r| r.attempt > RESUME_MOST) {\n        inner.resume = None;\n    }\n}\n",
+   "new": "        ResumeAction::ExitPlayback => {\n            resume.attempt += 1;\n            commands.push(Command::ExitPlayback);\n            log_line(\n                \"media\",\n                format_args!(\n                    \"return-to-live: sent exit-playback attempt={} in_playback={} exit_acked={}\",\n                    resume.attempt, inner.in_playback, resume.exit_acked\n                ),\n            );\n        }\n        ResumeAction::EnableLiveView => {\n            resume.attempt += 1;\n            commands.push(Command::LiveViewEnable);\n            log_line(\"link\", \"enable reason=media-resume\");\n            log_line(\n                \"media\",\n                format_args!(\n                    \"return-to-live: sent live-view-enable attempt={} in_playback={}\",\n                    resume.attempt, inner.in_playback\n                ),\n            );\n        }\n        ResumeAction::Done => {\n            log_line(\n                \"media\",\n                format_args!(\n                    \"return-to-live: done, live picture back in_playback={}\",\n                    inner.in_playback\n                ),\n            );\n            inner.resume = None;\n            inner.was_in_album = false;\n            inner.entered_playback = false;\n        }\n    }\n    if inner.resume.is_some_and(|r| r.attempt > RESUME_MOST) {\n        log_line(\n            \"media\",\n            format_args!(\n                \"return-to-live: gave up after {} attempts in_playback={} exit_acked={}\",\n                RESUME_MOST,\n                inner.in_playback,\n                inner.resume.is_some_and(|r| r.exit_acked)\n            ),\n        );\n        inner.resume = None;\n    }\n}\n"
   }
  ]
 }
