@@ -119,6 +119,16 @@ def main() -> None:
             "Apps/Mobile/src/features/pairing/PairScreen.tsx",
             "Apps/Mobile/src/features/pairing/SetupFlow.tsx",
             "Apps/Mobile/src/features/pairing/desktop/DesktopPairExtras.tsx",
+            # Auto-reconnect anchors must survive CRLF too.
+            "Apps/Desktop/crates/opc-camera/src/session.rs",
+            "Apps/Desktop/crates/opc-camera/src/sequence.rs",
+            "Apps/Desktop/crates/opc-camera/src/lan.rs",
+            "Apps/Desktop/crates/pm-controller/src/homewifi.rs",
+            "Apps/Desktop/crates/pm-desktop/src/camera.rs",
+            "Apps/Mobile/src/camera/desktop/DesktopCameraSession.ts",
+            "Apps/Mobile/src/camera/desktop/connect.ts",
+            "Apps/Mobile/src/features/live/chrome/SessionRecoveryOverlay.tsx",
+            "Apps/Mobile/src/features/pairing/ConnectScreen.tsx",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -465,6 +475,75 @@ def main() -> None:
             assert needle in gimbal, f"LiveGimbalControls missing {needle} (React #130 regression)"
         assert "const { recording, run: blackMarker } = useBlackMarker(notice);\n  const g =" in gimbal
         print("content checks: LiveGimbalPanel + BlackMarkerButton exports OK")
+
+        # Auto-reconnect after a camera power cycle (Run48 log: decoded
+        # 0, watchdog ResendEnable/ReopenDatalink, then "reconnect
+        # attempt 1: session reopened" looping at the old address with
+        # home/live route bounce). The attempt counter must persist
+        # across handshake failures and only reset on a real open;
+        # every reopen is a fresh session (fresh id/base, short poke,
+        # 4 s handshake) after fully tearing the stale session down.
+        link48 = (root / "Apps/Desktop/crates/pm-controller/src/link.rs").read_text(encoding="utf-8")
+        for needle in ("let mut reconnect_attempt = 0u32;",
+                       "reconnect_attempt = 0;",
+                       "session.teardown();",
+                       "stale UDP/DUML session torn down before reconnect",
+                       "crate::decode::fresh_session()",
+                       "connect_to_with_poke_timeout",
+                       "set_handshake_deadline(4.0)",
+                       "正在重新連線（第 {} 次"):
+            assert needle in link48, f"link.rs missing {needle}"
+        assert "session reopened" not in link48, \
+            "opening a local socket must not be reported as a reopened session"
+        session48 = (root / "Apps/Desktop/crates/opc-camera/src/session.rs").read_text(encoding="utf-8")
+        for needle in ("pub fn teardown(&mut self)",
+                       "pub fn connect_to_with_poke_timeout",
+                       "pub fn set_handshake_deadline"):
+            assert needle in session48, f"session.rs missing {needle}"
+        # Supervisor: parallel last-IP probe + Bluetooth wake/provision,
+        # PC current Wi-Fi wins over an out-of-range saved network with
+        # a fast zh-TW failure, discovery gate (manual preempts),
+        # generation stop, station only (never camera SoftAP).
+        connect48 = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        for needle in ("pub fn auto_reconnect(app: &AppHandle, generation: u64)",
+                       "parallel last-IP probe + Bluetooth wake",
+                       "Job::AutoStation",
+                       "station::find_camera_fast(&identity, last)",
+                       'station::acquire_discovery("auto-reconnect")',
+                       "已儲存的 Wi-Fi 不在目前位置",
+                       "這個 Wi-Fi 目前不在範圍內",
+                       "ble_address: Some(ble_address)",
+                       "disconnect_for_auto_reconnect"):
+            assert needle in connect48, f"connect.rs missing {needle}"
+        assert "join_saved_camera_wifi" not in connect48.split("pub fn auto_reconnect")[1].split("async fn blocking")[0], \
+            "auto-reconnect must never join the camera SoftAP"
+        camera48 = (root / "Apps/Desktop/crates/pm-desktop/src/camera.rs").read_text(encoding="utf-8")
+        for needle in ("generation: AtomicU64",
+                       "pub fn disconnect_for_auto_reconnect",
+                       "crate::connect::auto_reconnect(&app, generation)",
+                       "畫面中斷，正在重新開啟連線…"):
+            assert needle in camera48, f"camera.rs missing {needle}"
+        station48 = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
+        for needle in ("pub fn find_camera_fast",
+                       "fast discovery: probing the last address",
+                       "pub fn network_in_range"):
+            assert needle in station48, f"station.rs missing {needle}"
+        homewifi48 = (root / "Apps/Desktop/crates/pm-controller/src/homewifi.rs").read_text(encoding="utf-8")
+        assert "pub ble_address: Option<String>" in homewifi48
+        assert 'line.strip_prefix("ble=")' in homewifi48
+        # Frontend: manual retry re-runs the full station path, saved
+        # station cameras rediscover instead of the stale host, and
+        # recovering opens /live instead of a duplicate connect.
+        dsession = (root / "Apps/Mobile/src/camera/desktop/DesktopCameraSession.ts").read_text(encoding="utf-8")
+        assert "last.target.path.kind !== 'softap'" in dsession
+        dconnect = (root / "Apps/Mobile/src/camera/desktop/connect.ts").read_text(encoding="utf-8")
+        assert "camera.path.ssid !== camera.path.host" in dconnect
+        assert "正在你的 Wi-Fi 上快速尋找相機…" in dconnect
+        overlay48 = (root / "Apps/Mobile/src/features/live/chrome/SessionRecoveryOverlay.tsx").read_text(encoding="utf-8")
+        assert "自動重新連線中" in overlay48
+        cameras48 = (root / "Apps/Mobile/src/features/pairing/CamerasScreen.tsx").read_text(encoding="utf-8")
+        assert "liveId === camera.id || recovering ? router.push('/live')" in cameras48
+        print("content checks: auto-reconnect (persistent attempt, fresh session, teardown, parallel LAN+BLE, current Wi-Fi wins, fail-fast zh, no SoftAP, no route bounce) OK")
     print("SIMULATION OK")
 
 
