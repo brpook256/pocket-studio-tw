@@ -53,7 +53,15 @@ jobs:
         shell: pwsh
         run: |
           $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
-          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile $zip
+          # BtbN/FFmpeg-Builds moved to FFmpeg-Builds/FFmpeg-Builds and
+          # dropped the 'latest' tag alias (2026-12-24: the old URL
+          # 404s), so resolve the newest master win64 LGPL shared asset
+          # from the latest release instead of a hard-coded URL.
+          $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest' -Headers @{ 'User-Agent' = 'pocket-studio-tw-ci' }
+          $asset = $release.assets | Where-Object { $_.name -match '^ffmpeg-N-.*-win64-lgpl-shared\.zip$' } | Select-Object -First 1
+          if (-not $asset) { throw 'No win64 LGPL shared FFmpeg asset in the latest FFmpeg-Builds release.' }
+          Write-Host "FFmpeg asset: $($asset.name)"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
           $dest = Join-Path $env:RUNNER_TEMP 'ffmpeg'
           Expand-Archive -Path $zip -DestinationPath $dest -Force
           $root = Get-ChildItem $dest -Directory | Select-Object -First 1
