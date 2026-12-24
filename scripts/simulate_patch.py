@@ -134,6 +134,8 @@ def main() -> None:
             "Apps/Desktop/crates/opc-media/src/http.rs",
             "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx",
             "Apps/Mobile/src/features/media/desktop/useDesktopMediaSync.ts",
+            "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts",
+            "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -576,6 +578,10 @@ def main() -> None:
         input50 = (root / "Apps/Desktop/crates/pm-controller/src/input.rs").read_text(encoding="utf-8")
         assert "focus=not-saved (no focus position readout)" in input50
         print("content checks: standalone 1s black marker + PTZ focus honest limit OK")
+        layout50 = (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts").read_text(encoding="utf-8")
+        assert "blackMarker: Rect" in layout50 and "fixed black control" in layout50
+        assert "portrait Surface: controls stay in the black zone" in (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts").read_text(encoding="utf-8")
+        print("content checks: portrait fixed control zone below picture OK")
     print("SIMULATION OK")
 
 
