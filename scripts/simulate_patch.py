@@ -458,6 +458,12 @@ def main() -> None:
         assert "開放網路才可留空" in setup_wifi
         print("content checks: station Wi-Fi decision (PC current wins, 目前不在範圍, password prompt, forget + ACL) OK")
 
+        gimbal = (root / "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx").read_text(encoding="utf-8")
+        for needle in ("export function LiveGimbalPanel", "export function BlackMarkerButton",
+                       "export function useBlackMarker", "標記中"):
+            assert needle in gimbal, f"LiveGimbalControls missing {needle} (React #130 regression)"
+        assert "const { recording, run: blackMarker } = useBlackMarker(notice);\n  const g =" in gimbal
+        print("content checks: LiveGimbalPanel + BlackMarkerButton exports OK")
     print("SIMULATION OK")
 
 
