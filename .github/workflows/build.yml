@@ -51,13 +51,29 @@ jobs:
 
       - name: Download LGPL shared FFmpeg (BtbN)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
           # BtbN/FFmpeg-Builds moved to FFmpeg-Builds/FFmpeg-Builds and
           # dropped the 'latest' tag alias (2026-12-24: the old URL
           # 404s), so resolve the newest master win64 LGPL shared asset
           # from the latest release instead of a hard-coded URL.
-          $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest' -Headers @{ 'User-Agent' = 'pocket-studio-tw-ci' }
+          # Authenticated (GITHUB_TOKEN) + retries: the unauthenticated
+          # API rate limit on shared runner IPs failed Run #62 here.
+          $headers = @{ 'User-Agent' = 'pocket-studio-tw-ci' }
+          if ($env:GH_TOKEN) { $headers['Authorization'] = "Bearer $env:GH_TOKEN" }
+          $release = $null
+          foreach ($attempt in 1..5) {
+            try {
+              $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest' -Headers $headers
+              break
+            } catch {
+              Write-Host "FFmpeg release lookup attempt $attempt failed: $($_.Exception.Message)"
+              if ($attempt -eq 5) { throw }
+              Start-Sleep -Seconds (10 * $attempt)
+            }
+          }
           $asset = $release.assets | Where-Object { $_.name -match '^ffmpeg-N-.*-win64-lgpl-shared\.zip$' } | Select-Object -First 1
           if (-not $asset) { throw 'No win64 LGPL shared FFmpeg asset in the latest FFmpeg-Builds release.' }
           Write-Host "FFmpeg asset: $($asset.name)"
