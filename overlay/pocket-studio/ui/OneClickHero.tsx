@@ -24,20 +24,24 @@ export interface OneClickHeroProps {
   live: boolean;
   /** A connection is already in flight. */
   busy: boolean;
+  /** Immediate zh-TW prompt (saved network not here / password needed). */
+  warning?: string;
   onPress: () => void;
 }
 
-export function OneClickHero({ cameraName, networkName, live, busy, onPress }: OneClickHeroProps) {
+export function OneClickHero({ cameraName, networkName, live, busy, warning, onPress }: OneClickHeroProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const hasSaved = !!cameraName;
   const title = hasSaved ? cameraName : '連接你的相機';
-  const detail = live
+  const detail = warning && !live
+    ? warning
+    : live
     ? '已連線，正在監看'
     : hasSaved
       ? `按一下自動找到相機${networkName ? ` · ${networkName}` : ''}，不必輸入 IP`
       : '第一次先讓相機連上家用 Wi-Fi 或電腦熱點，之後按一下就能連線';
-  const action = busy ? '連線中…' : live ? '開啟監看' : hasSaved ? '連線' : '配對相機';
+  const action = busy ? '連線中…' : live ? '開啟監看' : warning ? '輸入密碼' : hasSaved ? '連線' : '配對相機';
 
   return (
     <View style={styles.card}>

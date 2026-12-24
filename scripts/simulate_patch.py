@@ -582,6 +582,21 @@ def main() -> None:
         assert "blackMarker: Rect" in layout50 and "fixed black control" in layout50
         assert "portrait Surface: controls stay in the black zone" in (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts").read_text(encoding="utf-8")
         print("content checks: portrait fixed control zone below picture OK")
+        # Fast Mimo-like connect: background BLE keepalive at app open,
+        # parallel LAN probe + BLE wake for remembered camera and for
+        # station_join, out-of-range saved network / missing password
+        # prompt immediately, per-stage timing logs.
+        connect_fast = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        for needle in ("pub fn warm_start", "keepalive: background Bluetooth scan started at app open",
+                       "fn fast_saved_connect", "fast-connect t+", "prompt-current-wifi-password",
+                       "fast-join t+", "prompt-password", "pm-fast-connect-lan", "pm-fast-join-lan"):
+            assert needle in connect_fast, f"connect.rs missing {needle}"
+        assert "fast_saved_connect(app, true)" in connect_fast, "saved open must use fast parallel connect"
+        main_fast = (root / "Apps/Desktop/crates/pm-desktop/src/main.rs").read_text(encoding="utf-8")
+        assert "ble_service.warm_start();" in main_fast
+        pair_fast = (root / "Apps/Mobile/src/features/pairing/PairScreen.tsx").read_text(encoding="utf-8")
+        assert "keptJoin || draft.password.length >= 8" in pair_fast
+        print("content checks: fast connect keepalive/parallel/immediate prompt/timing OK")
     print("SIMULATION OK")
 
 
