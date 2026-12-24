@@ -136,6 +136,10 @@ def main() -> None:
             "Apps/Mobile/src/features/media/desktop/useDesktopMediaSync.ts",
             "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts",
             "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts",
+            "Apps/Desktop/crates/opc-media/src/resume.rs",
+            "Apps/Mobile/src/features/live/status/LiveStatusChrome.tsx",
+            "Apps/Mobile/src/features/live/status/LiveTelemetry.tsx",
+            "Apps/Desktop/crates/pm-controller/src/state.rs",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -485,7 +489,7 @@ def main() -> None:
 
         gimbal = (root / "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx").read_text(encoding="utf-8")
         for needle in ("export function LiveGimbalPanel", "export function BlackMarkerButton",
-                       "export function useBlackMarker", "標記中", "attempt < 4", "setExposureMode(prev.mode)"):
+                       "export function useBlackMarker", "標記中", "attempt < 20", "setExposureMode(prev.mode)", "restoredNow", "sleep(1500)"):
             assert needle in gimbal, f"LiveGimbalControls missing {needle} (React #130 regression)"
         assert "const { recording, run: blackMarker } = useBlackMarker(notice);\n  const g =" in gimbal
         print("content checks: LiveGimbalPanel + BlackMarkerButton exports OK")
@@ -576,6 +580,19 @@ def main() -> None:
         live50 = (root / "Apps/Mobile/src/features/live/LiveScreen.tsx").read_text(encoding="utf-8")
         assert "session.media.resumeLive()" in live50
         print("content checks: album->live exit-playback (mount, stray watchdog, logged) OK")
+        # Album->live stuck bit (log bfcd4a69: exit acked, in_playback
+        # stuck 24 attempts): exit + pre-album shoot-mode switch +
+        # live-view enable, fresh picture ends the loop, stray watchdog
+        # suppressed until the bit clears or the album reopens.
+        for needle in ("Command::SetShootingMode(mode)", "last_shoot_mode",
+                       "stray_suppressed", "exit acked but in_playback stuck; sent shoot-mode switch",
+                       "pub fn status(&self, in_playback: bool, shooting_mode: Option<i32>)"):
+            assert needle in media50, f"media.rs missing {needle}"
+        resume50 = (root / "Apps/Desktop/crates/opc-media/src/resume.rs").read_text(encoding="utf-8")
+        assert "exit_acknowledged && attempt >= 6" in resume50
+        camera50 = (root / "Apps/Desktop/crates/pm-desktop/src/camera.rs").read_text(encoding="utf-8")
+        assert "tap_status(app, status.in_playback, status.shooting_mode)" in camera50
+        print("content checks: album->live shoot-mode switch + stuck-bit suppression OK")
         gimbal50 = (root / "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx").read_text(encoding="utf-8")
         assert "錄影中不能使用標記，請先停止錄影" in gimbal50
         assert "await control.startRecording()" in gimbal50 and "await control.stopRecording()" in gimbal50
@@ -584,11 +601,27 @@ def main() -> None:
         assert "相機未提供對焦位置讀取" in presets50
         input50 = (root / "Apps/Desktop/crates/pm-controller/src/input.rs").read_text(encoding="utf-8")
         assert "focus=not-saved (no focus position readout)" in input50
-        print("content checks: standalone 1s black marker + PTZ focus honest limit OK")
+        # Black clip: full 1.5 s from the camera reporting recording;
+        # exposure restore confirmed against reported mode/ISO/shutter
+        # and resent until they are back (not just on a thrown SET).
+        for needle in ("await sleep(1500)", "session.getState().recording.recording",
+                       "const isoBack", "const shutterBack", "attempt < 20",
+                       "錄 1.5 秒黑畫面"):
+            assert needle in gimbal50, f"LiveGimbalControls missing {needle}"
+        assert "setTimeout(res, 1000)" not in gimbal50, "black clip must record a full 1.5s"
+        print("content checks: standalone 1.5s black marker, confirmed exposure restore, PTZ focus honest limit OK")
         layout50 = (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.ts").read_text(encoding="utf-8")
         assert "blackMarker: Rect" in layout50 and "fixed black control" in layout50
         assert "portrait Surface: controls stay in the black zone" in (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts").read_text(encoding="utf-8")
         print("content checks: portrait fixed control zone below picture OK")
+        # Marker button immediately left of record with a gap, both
+        # orientations; portrait Fit/Fill cannot slide under it.
+        assert layout50.count("blackMarker = rect(record.x - 16 - 56, midY(record) - 28, 56, 56)") == 2, \
+            "black marker must sit left of record (gap 16) in portrait and landscape"
+        assert "record.x - 106" in layout50, "portrait Fit/Fill must clear the marker"
+        layout_test = (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts").read_text(encoding="utf-8")
+        assert "black marker sits left of record with a gap in both orientations" in layout_test
+        print("content checks: marker left of record with gap, portrait+landscape OK")
         # Fast Mimo-like connect: background BLE keepalive at app open,
         # parallel LAN probe + BLE wake for remembered camera and for
         # station_join, out-of-range saved network / missing password
@@ -604,6 +637,48 @@ def main() -> None:
         pair_fast = (root / "Apps/Mobile/src/features/pairing/PairScreen.tsx").read_text(encoding="utf-8")
         assert "keptJoin || draft.password.length >= 8" in pair_fast
         print("content checks: fast connect keepalive/parallel/immediate prompt/timing OK")
+        # Station connect faster: remembered-IP direct probe beside the
+        # sweep in fast connect / station_join / auto-reconnect, and the
+        # BLE wake raced against the LAN probe (LAN win = no BLE wait).
+        # Counts include the patch-idempotence comment copy.
+        for needle in ("fn race_ble_wake", "pm-fast-connect-remembered-ip",
+                       "pm-fast-join-remembered-ip", "pm-auto-reconnect-remembered-ip",
+                       "ble-stand-down-lan-found", "probe_remembered_ip"):
+            assert connect_fast.count(needle) >= 2, f"connect.rs missing {needle} (real + comment copy)"
+        station_fast = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
+        assert "pub fn probe_remembered_ip" in station_fast
+        assert "remembered IP" in station_fast and "direct probe" in station_fast
+        print("content checks: remembered-IP direct probe + BLE wake race OK")
+        # Charging battery: green + lightning like the camera screen,
+        # only from real telemetry (known reading + charging flag);
+        # unknown battery is -1/dash, never a faked 0 % or charging.
+        for rel in ("Apps/Mobile/src/features/live/status/LiveStatusChrome.tsx",
+                    "Apps/Mobile/src/features/live/status/LiveTelemetry.tsx"):
+            text = (root / rel).read_text(encoding="utf-8")
+            assert "const charging = known && power.charging" in text, rel
+            assert "colors.success" in text and "BatteryCharging01Icon" in text, rel
+            assert "power.charging ? colors.success" not in text, rel
+        state_rs = (root / "Apps/Desktop/crates/pm-controller/src/state.rs").read_text(encoding="utf-8")
+        assert "battery_percent: status.battery_percent.unwrap_or(-1)" in state_rs
+        assert "charging: status.battery_percent.is_some() && status.charging" in state_rs
+        print("content checks: charging battery green+lightning, no fake telemetry OK")
+        # Power-cycle auto-reconnect, both modes, until success: station
+        # supervisor has no round/time give-up and fail-fast keeps
+        # probing; SoftAP supervisor rejoins saved camera Wi-Fi / BLE
+        # wakes the AP; watchdog FullRejoin spawns it; a finishing
+        # supervisor never leaves nobody retrying.
+        connect_re = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        for needle in ("pub fn auto_reconnect_softap", "auto-reconnect-softap round",
+                       "previous supervisor finishing; waiting to take over",
+                       "continuing LAN/direct-IP probes"):
+            assert connect_re.count(needle) >= 1, f"connect.rs missing {needle}"
+        assert "round > 6" not in connect_re and "gave up after the retry budget" not in connect_re, \
+            "station auto-reconnect must retry until success"
+        camera_re = (root / "Apps/Desktop/crates/pm-desktop/src/camera.rs").read_text(encoding="utf-8")
+        assert camera_re.count("auto_reconnect_softap(&app, generation)") == 2, \
+            "softap supervisor must spawn on Lost and on watchdog FullRejoin"
+        assert "if station && !auto_reconnect_spawned" not in camera_re
+        print("content checks: power-cycle auto-reconnect both modes until success OK")
     print("SIMULATION OK")
 
 
