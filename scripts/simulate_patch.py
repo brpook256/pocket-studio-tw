@@ -156,12 +156,13 @@ def main() -> None:
             assert needle in hero, f"hero missing {needle}"
         assert "加入相機 Wi-Fi" not in hero and "加入相機 Wi-Fi" not in home
         copy = (root / "Apps/Mobile/src/features/pairing/copy.ts").read_text(encoding="utf-8")
-        assert "setupOrder: SetupKind[] = ['station', 'hotspot']" in copy, \
-            "first setup must offer home Wi-Fi / PC hotspot only, never camera Wi-Fi"
-        assert "加入相機 Wi-Fi" not in copy
+        assert "setupOrder: SetupKind[] = ['station', 'hotspot', 'softap']" in copy, \
+            "setup must offer station/hotspot first, camera Wi-Fi as explicit choice"
+        assert "連接相機 Wi-Fi" in copy and "相簿縮圖/播放/下載" in copy
         backend = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
-        assert backend.count("Pocket Studio TW 不會讓電腦加入相機的 Wi-Fi") == 2, \
-            "both SoftAP join entry points must refuse (station-first gate)"
+        assert "不會讓電腦加入相機的 Wi-Fi" not in backend, \
+            "camera Wi-Fi join must be unblocked for album access"
+        assert "pub fn join_camera_wifi" in backend and "pub fn join_saved_camera_wifi" in backend
         album = (root / "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx").read_text(encoding="utf-8")
         assert "縮圖、播放與下載需要相機開啟媒體服務" in album
         brand = (root / "Apps/Mobile/src/features/startup/brand.ts").read_text(encoding="utf-8")
@@ -478,7 +479,7 @@ def main() -> None:
 
         gimbal = (root / "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx").read_text(encoding="utf-8")
         for needle in ("export function LiveGimbalPanel", "export function BlackMarkerButton",
-                       "export function useBlackMarker", "標記中"):
+                       "export function useBlackMarker", "標記中", "attempt < 4", "setExposureMode(prev.mode)"):
             assert needle in gimbal, f"LiveGimbalControls missing {needle} (React #130 regression)"
         assert "const { recording, run: blackMarker } = useBlackMarker(notice);\n  const g =" in gimbal
         print("content checks: LiveGimbalPanel + BlackMarkerButton exports OK")
