@@ -567,6 +567,15 @@ def main() -> None:
         live50 = (root / "Apps/Mobile/src/features/live/LiveScreen.tsx").read_text(encoding="utf-8")
         assert "session.media.resumeLive()" in live50
         print("content checks: album->live exit-playback (mount, stray watchdog, logged) OK")
+        gimbal50 = (root / "Apps/Mobile/src/features/live/gimbal/LiveGimbalControls.tsx").read_text(encoding="utf-8")
+        assert "錄影中不能使用標記，請先停止錄影" in gimbal50
+        assert "await control.startRecording()" in gimbal50 and "await control.stopRecording()" in gimbal50
+        assert "黑畫面標記要在錄影中按" not in gimbal50
+        presets50 = (root / "Apps/Mobile/src/features/live/gimbal/GimbalPresets.tsx").read_text(encoding="utf-8")
+        assert "相機未提供對焦位置讀取" in presets50
+        input50 = (root / "Apps/Desktop/crates/pm-controller/src/input.rs").read_text(encoding="utf-8")
+        assert "focus=not-saved (no focus position readout)" in input50
+        print("content checks: standalone 1s black marker + PTZ focus honest limit OK")
     print("SIMULATION OK")
 
 
