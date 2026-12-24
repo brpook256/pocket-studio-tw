@@ -7564,6 +7564,708 @@
    "old": "async fn blocking<T: Send + 'static>(\n    job: impl FnOnce() -> Result<T, String> + Send + 'static,\n) -> Result<T, String> {",
    "new": "/// Pocket Studio TW auto-reconnect for camera-Wi-Fi (SoftAP) mode: the\n/// mirror of the station supervisor. After a power cycle the camera AP\n/// disappears, Windows drops off it (often onto another network), and\n/// same-address UDP retries can never succeed because this PC is no\n/// longer on the camera's network at all. So: tear the stale link\n/// down, then loop until success or manual preempt — probe\n/// 192.168.2.1 directly (already back on the AP), rejoin the saved\n/// camera Wi-Fi profile, and every few rounds wake the AP over\n/// Bluetooth (pair exchange) in case it is not broadcasting yet.\n/// No manual steps, no give-up budget.\npub fn auto_reconnect_softap(app: &AppHandle, generation: u64) {\n    static RUNNING: AtomicBool = AtomicBool::new(false);\n    while RUNNING.swap(true, Ordering::SeqCst) {\n        if app.state::<CameraService>().generation() != generation {\n            return;\n        }\n        wifi_log(\"auto-reconnect-softap: previous supervisor finishing; waiting\");\n        std::thread::sleep(Duration::from_millis(500));\n    }\n    struct RunningGuard;\n    impl Drop for RunningGuard {\n        fn drop(&mut self) {\n            RUNNING.store(false, Ordering::SeqCst);\n        }\n    }\n    let _running = RunningGuard;\n    let camera = app.state::<CameraService>();\n    let alive = |camera: &CameraService| camera.generation() == generation;\n\n    // Same-address window first, like station mode.\n    for _ in 0..60 {\n        if !alive(&camera) {\n            return;\n        }\n        match camera.phase() {\n            \"live\" | \"live-start\" | \"datalink\" => {\n                wifi_log(\"auto-reconnect-softap: link recovered by itself; standing down\");\n                return;\n            }\n            \"recovering\" => {}\n            _ => return,\n        }\n        std::thread::sleep(Duration::from_millis(100));\n    }\n    if !camera.disconnect_for_auto_reconnect(generation) {\n        return;\n    }\n    wifi_log(\"auto-reconnect-softap: stale link torn down; rejoining camera Wi-Fi until it answers\");\n\n    let mut round = 0u32;\n    loop {\n        round += 1;\n        if !alive(&camera) {\n            break;\n        }\n        let saved = homewifi::load_softap();\n        let station_saved = homewifi::load_station();\n        let model = saved\n            .as_ref()\n            .and_then(|saved| saved.model_id)\n            .or_else(|| station_saved.as_ref().and_then(|saved| saved.model_id));\n        camera.set_recovering_detail(format!(\n            \"自動重新連線（第 {round} 輪）：正在回到相機 Wi-Fi 並尋找相機…\"\n        ));\n        wifi_log(format_args!(\n            \"auto-reconnect-softap round {round}: saved_profile={} ble_remembered={}\",\n            saved.is_some(),\n            station_saved\n                .as_ref()\n                .is_some_and(|saved| saved.ble_address.is_some())\n        ));\n        let guard = match station::acquire_discovery(\"auto-reconnect-softap\") {\n            Ok(guard) => guard,\n            Err(_) => {\n                for _ in 0..30 {\n                    if !alive(&camera) {\n                        return;\n                    }\n                    std::thread::sleep(Duration::from_millis(100));\n                }\n                continue;\n            }\n        };\n        // 1. Already on the camera AP (Windows rejoined by itself, or\n        //    the operator never left it): direct probe, then open.\n        let mut found = station::probe_remembered_ip(Some(std::net::Ipv4Addr::new(192, 168, 2, 1)));\n        // 2. Rejoin the saved camera Wi-Fi profile (skips profile\n        //    creation when already on that SSID), then probe again.\n        if found.is_none() {\n            if let Some(saved) = &saved {\n                match join_saved_camera_wifi(&saved.ssid) {\n                    Ok(()) => {\n                        found = station::probe_remembered_ip(Some(std::net::Ipv4Addr::new(\n                            192, 168, 2, 1,\n                        )));\n                    }\n                    Err(error) => wifi_log(format_args!(\n                        \"auto-reconnect-softap: rejoining saved camera Wi-Fi did not complete: {error}\"\n                    )),\n                }\n            }\n        }\n        // 3. AP not broadcasting yet (fresh power cycle): wake it over\n        //    Bluetooth every few rounds with the remembered address,\n        //    then join with the credentials it hands back.\n        if found.is_none() && round % 4 == 2 {\n            if let Some(address) = station_saved\n                .as_ref()\n                .and_then(|saved| saved.ble_address.clone())\n            {\n                wifi_log(\"auto-reconnect-softap: waking camera Wi-Fi over Bluetooth\");\n                camera.set_recovering_detail(\n                    \"自動重新連線：正在用藍牙喚醒相機 Wi-Fi…\".to_string(),\n                );\n                match app.state::<BleService>().ask_blocking(|reply| Job::Pair {\n                    address,\n                    model_id: model,\n                    reply,\n                }) {\n                    Ok(Some(held)) => {\n                        if let Err(error) = join_camera_wifi(&held.ssid, &held.password) {\n                            wifi_log(format_args!(\n                                \"auto-reconnect-softap: joining woken camera Wi-Fi failed: {error}\"\n                            ));\n                        } else {\n                            let _ = homewifi::save_softap(&SavedCamera {\n                                ssid: held.ssid.clone(),\n                                model_id: model,\n                            });\n                            found = station::probe_remembered_ip(Some(\n                                std::net::Ipv4Addr::new(192, 168, 2, 1),\n                            ));\n                        }\n                    }\n                    Ok(None) => wifi_log(\n                        \"auto-reconnect-softap: Bluetooth wake gave no Wi-Fi name; will retry\",\n                    ),\n                    Err(error) => wifi_log(format_args!(\n                        \"auto-reconnect-softap: Bluetooth wake did not complete: {error}\"\n                    )),\n                }\n            }\n        }\n        drop(guard);\n        if !alive(&camera) {\n            break;\n        }\n        if found.is_some() {\n            wifi_log(\"auto-reconnect-softap: camera answers at 192.168.2.1; opening a fresh session\");\n            camera.set_recovering_detail(\"找到相機，正在開啟監看…\".to_string());\n            match connect_at(app, homewifi::softap_address(), model) {\n                Ok(_) => {\n                    wifi_log(\"auto-reconnect-softap: fresh session opened\");\n                    return;\n                }\n                Err(error) => wifi_log(format_args!(\n                    \"auto-reconnect-softap: opening the camera failed: {error}; retrying\"\n                )),\n            }\n        }\n        let backoff = match round {\n            1 => 2,\n            2 => 3,\n            3 => 5,\n            _ => 8,\n        };\n        camera.set_recovering_detail(format!(\n            \"相機 Wi-Fi 尚未回來，{backoff} 秒後自動再試（已試 {round} 輪）。請確認相機已開機。\"\n        ));\n        for _ in 0..(backoff * 10) {\n            if !alive(&camera) {\n                return;\n            }\n            std::thread::sleep(Duration::from_millis(100));\n        }\n    }\n    wifi_log(\"auto-reconnect-softap: supervisor stopped (manual connect/disconnect)\");\n}\n\nasync fn blocking<T: Send + 'static>(\n    job: impl FnOnce() -> Result<T, String> + Send + 'static,\n) -> Result<T, String> {",
    "insert": true
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "const WB_PRESETS = ['daylight', 'cloudy', 'incandescent', 'fluorescent'] as const;",
+   "new": "const WB_PRESETS = ['daylight', 'cloudy', 'incandescent', 'fluorescent'] as const;\nconst WB_PRESET_KELVIN: Record<(typeof WB_PRESETS)[number], number> = {\n  daylight: 5600,\n  cloudy: 6500,\n  incandescent: 3200,\n  fluorescent: 4000,\n};",
+   "insert": true
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "  const wb = s.whiteBalance;\n  const tab = wb.preset === 'auto' ? 0 : wb.preset === 'custom' ? 2 : 1;",
+   "new": "  const wb = s.whiteBalance;\n  // Pocket Studio TW: the body only ever reports auto/custom — a preset\n  // is sent as its kelvin, so camera state can never say \"preset\" and a\n  // purely derived tab stuck on 色溫 after choosing 預設 (and the preset\n  // grid never showed a chosen cell). Remember the operator's own\n  // tab/preset choice locally; it wins until camera state agrees with\n  // it, so the highlight always follows the actual selection.\n  const derivedTab = wb.preset === 'auto' ? 0 : wb.preset === 'custom' ? 2 : 1;\n  const [chosenTab, setChosenTab] = useState<number | null>(null);\n  const [chosenPreset, setChosenPreset] = useState<string | null>(null);\n  useEffect(() => {\n    if (chosenTab !== null && derivedTab === chosenTab) setChosenTab(null);\n  }, [chosenTab, derivedTab]);\n  const tab = chosenTab ?? derivedTab;"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "          options={['自動', 'Preset', 'Kelvin']}\n          selected={tab}\n          onSelect={(i) =>\n            write(",
+   "new": "          options={['自動', '預設', '色溫']}\n          selected={tab}\n          onSelect={(i) => {\n            setChosenTab(i);\n            if (i === 1) setChosenPreset('daylight');\n            write("
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "                  : control.setWhiteBalance({ kelvin: wb.kelvin ?? 5600 }),\n            )\n          }",
+   "new": "                  : control.setWhiteBalance({ kelvin: wb.kelvin ?? 5600 }),\n            );\n          }}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "<PanelLabel>Temperature</PanelLabel>",
+   "new": "<PanelLabel>色溫</PanelLabel>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "accessibilityLabel=\"Colour temperature\"",
+   "new": "accessibilityLabel=\"色溫\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "<PanelLabel>Tint G–M</PanelLabel>",
+   "new": "<PanelLabel>色偏 G-M</PanelLabel>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "label=\"Tint toward green\"",
+   "new": "label=\"色偏向綠\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "label=\"Tint toward magenta\"",
+   "new": "label=\"色偏向洋紅\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+   "old": "            chosen: wb.preset === p,\n            onPress: () => write(control.setWhiteBalance({ preset: p })),",
+   "new": "            chosen: chosenPreset ? chosenPreset === p : wb.preset === p || wb.kelvin === WB_PRESET_KELVIN[p],\n            onPress: () => {\n              setChosenPreset(p);\n              write(control.setWhiteBalance({ preset: p }));\n            },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": ">White balance</PanelTitle>",
+   "new": ">白平衡</PanelTitle>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Daylight'",
+   "new": "'日光'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Cloudy'",
+   "new": "'陰天'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Tungsten'",
+   "new": "'鎢絲燈'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Fluorescent'",
+   "new": "'螢光燈'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/format.ts",
+   "old": "'Custom'",
+   "new": "'自訂'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "const networkCaption = native ? (network ? network.ssid : 'Network') : 'Demo';",
+   "new": "const networkCaption = native ? (network ? network.ssid : '網路') : '示範';"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": ">No cameras</Text>",
+   "new": ">尚無相機</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": ">Up to four on one screen.</Text>",
+   "new": ">同一畫面最多四台。</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "title=\"Add demo cameras\"",
+   "new": "title=\"加入示範相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "title={`Reconnect last ${lastStage.length === 1 ? 'camera' : `${lastStage.length} cameras`}`}",
+   "new": "title={`重新連接上次 ${lastStage.length} 台相機`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "title=\"Add camera\"",
+   "new": "title=\"加入相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "title={`Return ${owed.length === 1 ? 'camera' : `${owed.length} cameras`} to own Wi-Fi`}",
+   "new": "title={`讓 ${owed.length} 台相機回到自己的 Wi-Fi`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "label=\"Close Multiview\" caption=\"Exit\"",
+   "new": "label=\"關閉多機監看\" caption=\"離開\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "'Demo cameras'",
+   "new": "'示範相機'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "`Network ${networkCaption}`",
+   "new": "`網路 ${networkCaption}`"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "label={`${snap.members} of 4 cameras`}",
+   "new": "label={`${snap.members} / 4 台相機`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "label=\"Layout\"\n          caption={stage.layout === 'grid' ? 'Grid' : 'Stage'}\n          accessibilityValue={{ text: stage.layout === 'grid' ? 'Grid' : 'Center stage' }}",
+   "new": "label=\"版面\"\n          caption={stage.layout === 'grid' ? '格線' : '主畫面'}\n          accessibilityValue={{ text: stage.layout === 'grid' ? '格線' : '主畫面中央' }}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "label=\"Picture fit\"\n          caption={stage.fill ? 'Fill' : 'Fit'}",
+   "new": "label=\"畫面符合\"\n          caption={stage.fill ? '填滿' : '符合畫面'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "label=\"Camera settings\"\n          caption=\"Camera\"",
+   "new": "label=\"相機設定\"\n          caption=\"相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "label=\"Add camera\" caption=\"Add\"",
+   "new": "label=\"加入相機\" caption=\"加入\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "'Add a camera first'",
+   "new": "'請先加入相機'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "setExitError(`${pending.map((p) => p.name).join(', ')} still on ${stage.network?.ssid ?? 'the shared network'}.`);",
+   "new": "setExitError(`${pending.map((p) => p.name).join(', ')} 仍在 ${stage.network?.ssid ?? '共用網路'} 上。`);"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+   "old": "pushNotice(back.length === owed.length ? 'Cameras back on their own Wi-Fi' : `${owed.length - back.length} still on ${stage.network?.ssid ?? 'the shared network'}`, back.length === owed.length ? 'success' : 'warning');",
+   "new": "pushNotice(back.length === owed.length ? '相機已回到自己的 Wi-Fi' : `還有 ${owed.length - back.length} 台在 ${stage.network?.ssid ?? '共用網路'} 上`, back.length === owed.length ? 'success' : 'warning');"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "accessibilityLabel=\"Network\"",
+   "new": "accessibilityLabel=\"網路\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "label: 'Hotspot'",
+   "new": "label: '熱點'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "placeholder={kind === 'hotspot' ? 'Hotspot name' : 'Network name'}",
+   "new": "placeholder={kind === 'hotspot' ? '熱點名稱' : '網路名稱'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "placeholder=\"Password\"",
+   "new": "placeholder=\"密碼\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": ">Turn on Personal Hotspot and Allow Others to Join.</Text>",
+   "new": ">請開啟個人熱點，並允許其他人加入。</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title=\"Use network\"",
+   "new": "title=\"使用此網路\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title={showForm ? 'Shared network' : 'Add camera'}",
+   "new": "title={showForm ? '共用網路' : '加入相機'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<SettingsGroup label=\"Demo cameras\">",
+   "new": "<SettingsGroup label=\"示範相機\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title={`Add ${demoChoices.length} demo cameras`}",
+   "new": "title={`加入 ${demoChoices.length} 台示範相機`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "subtitle={network!.hotspot ? 'Personal Hotspot' : 'Wi-Fi'}",
+   "new": "subtitle={network!.hotspot ? '個人熱點' : 'Wi-Fi'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<SettingsGroup label={`On ${network!.ssid}`}>",
+   "new": "<SettingsGroup label={`在 ${network!.ssid} 上`}>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<SettingsGroup label=\"Cameras\">",
+   "new": "<SettingsGroup label=\"相機\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "{scanning ? 'Looking for cameras' : 'No cameras found'}",
+   "new": "{scanning ? '正在尋找相機' : '找不到相機'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "const lookLabel = (s: LutSelection) => (s === 'auto' ? 'Auto' : s.startsWith('look:') ? s.slice(5) : 'Custom');",
+   "new": "const lookLabel = (s: LutSelection) => (s === 'auto' ? '自動' : s.startsWith('look:') ? s.slice(5) : '自訂');"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "['Status', tile.recording ? 'Recording' : tile.status],",
+   "new": "['狀態', tile.recording ? '錄影中' : tile.status],"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "['Format', format],",
+   "new": "['格式', format],"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "['Battery',",
+   "new": "['電池',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "['Feed',",
+   "new": "['畫面',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "values.push(['Address', host]);",
+   "new": "values.push(['位址', host]);"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title={shown?.tile.camera?.name ?? 'Camera'}",
+   "new": "title={shown?.tile.camera?.name ?? '相機'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<FieldSection title=\"Assists\">",
+   "new": "<FieldSection title=\"輔助\">"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<ToggleLine title=\"Peaking\"",
+   "new": "<ToggleLine title=\"峰值對焦\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<ToggleLine title=\"Zebra\"",
+   "new": "<ToggleLine title=\"斑馬紋\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<ToggleLine title=\"False Color\"",
+   "new": "<ToggleLine title=\"偽色\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<ToggleLine title=\"Mono\"",
+   "new": "<ToggleLine title=\"單色\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title={shown.tile.recording ? 'Stop recording' : 'Record'}",
+   "new": "title={shown.tile.recording ? '停止錄影' : '錄影'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<Button title=\"Camera controls\"",
+   "new": "<Button title=\"相機控制\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<Button title=\"Reconnect\"",
+   "new": "<Button title=\"重新連接\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title=\"Remove camera\"",
+   "new": "title=\"移除相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title=\"Close Multiview?\"",
+   "new": "title=\"關閉多機監看？\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<Button title=\"Cancel\"",
+   "new": "<Button title=\"取消\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title=\"Close\" size=\"lg\"",
+   "new": "title=\"關閉\" size=\"lg\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "title={count === 1 ? 'Stop recording?' : `Stop ${count} cameras?`}",
+   "new": "title={count === 1 ? '停止錄影？' : `停止 ${count} 台相機錄影？`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "<Button title=\"Keep recording\"",
+   "new": "<Button title=\"繼續錄影\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": "accessibilityLabel=\"Stop\"",
+   "new": "accessibilityLabel=\"停止\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+   "old": ">Stop</Text>",
+   "new": ">停止</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "connecting: 'Connecting',",
+   "new": "connecting: '連線中',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "waiting: 'Waiting for video',",
+   "new": "waiting: '等待畫面',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "live: 'Live',",
+   "new": "live: '監看中',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "reconnecting: 'Reconnecting',",
+   "new": "reconnecting: '重新連線中',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "failed: 'Failed',",
+   "new": "failed: '失敗',"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "accessibilityLabel=\"Add camera\"",
+   "new": "accessibilityLabel=\"加入相機\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": ">Add camera</Text>",
+   "new": ">加入相機</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "accessibilityValue={{ text: recording ? 'Recording' : tile.status }}",
+   "new": "accessibilityValue={{ text: recording ? '錄影中' : tile.status }}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": "'Shows this camera large'",
+   "new": "'放大顯示這台相機'"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+   "old": ">Reconnect</Text>",
+   "new": ">重新連接</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/multiview/FocusedControls.tsx",
+   "old": "notice('This camera cannot track', 'warning')",
+   "new": "notice('這台相機無法追蹤', 'warning')"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "addCamera: 'Add camera',",
+   "new": "addCamera: '加入相機',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "approveOnCamera: 'Connecting · approve on camera',",
+   "new": "approveOnCamera: '連線中 · 請在相機上確認',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "connectingPreview: 'Connecting',",
+   "new": "connectingPreview: '連線中',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "waitingForVideo: 'Waiting for video',",
+   "new": "waitingForVideo: '等待畫面',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "live: 'Live',",
+   "new": "live: '監看中',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "reconnecting: 'Reconnecting…',",
+   "new": "reconnecting: '重新連線中…',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "restoring: 'Restoring picture…',",
+   "new": "restoring: '正在恢復畫面…',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "couldNotConnect: 'Could not connect',",
+   "new": "couldNotConnect: '無法連線',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "connectionFailed: 'Connection failed',",
+   "new": "connectionFailed: '連線失敗',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "couldNotRestore: 'Could not restore preview. Tap Reconnect to try again.',",
+   "new": "couldNotRestore: '無法恢復預覽，請點重新連接再試一次。',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "duplicate: 'This camera is already in Multiview.',",
+   "new": "duplicate: '這台相機已在多機監看中。',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "full: 'Multiview shows up to four cameras.',",
+   "new": "full: '多機監看同一畫面最多四台相機。',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "'Could not find this camera on the shared Wi-Fi. Check that both devices use the same network and that client isolation is off, then tap Reconnect.'",
+   "new": "'在共用 Wi-Fi 上找不到這台相機。請確認兩台裝置在同一個網路、且未開啟用戶端隔離，再點重新連接。'"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "checkNetwork: 'Check the network name and password.',",
+   "new": "checkNetwork: '請檢查網路名稱與密碼。',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "closeCleanupFailed: 'Some cameras could not return to their own Wi-Fi. Keep them powered on and close Multiview again to retry.',",
+   "new": "closeCleanupFailed: '有些相機無法回到自己的 Wi-Fi。請保持開機，再關閉一次多機監看重試。',"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "closeQuestion: (restore: boolean) => (restore ? 'Cameras return to their own Wi-Fi. Recording continues.' : 'Recording continues.'),",
+   "new": "closeQuestion: (restore: boolean) => (restore ? '相機會回到自己的 Wi-Fi，錄影繼續。' : '錄影繼續。'),"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "closingProgress: (restore: boolean) => (restore ? 'Returning cameras to their Wi-Fi…' : 'Closing Multiview…'),",
+   "new": "closingProgress: (restore: boolean) => (restore ? '正在讓相機回到自己的 Wi-Fi…' : '正在關閉多機監看…'),"
+  },
+  {
+   "file": "Apps/Mobile/src/core/multicam/stageJournal.ts",
+   "old": "pickerFooter: (network: string) => `Each camera joins ${network}. Approve on the camera if asked.`,",
+   "new": "pickerFooter: (network: string) => `每台相機都會加入 ${network}；若相機要求確認，請在相機上同意。`,"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{ id: 'camera', label: 'Camera', icon: Camera01Icon },",
+   "new": "{ id: 'camera', label: '相機', icon: Camera01Icon },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{ id: 'general', label: 'General', icon: DashboardSquare01Icon },",
+   "new": "{ id: 'general', label: '一般', icon: DashboardSquare01Icon },"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "const title = shown === 'camera' ? (photo ? '拍照' : '影片') : shown === 'gimbal' ? '雲台' : 'General';",
+   "new": "const title = shown === 'camera' ? (photo ? '拍照' : '影片') : shown === 'gimbal' ? '雲台' : '一般';"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Tap to track', 'tapToTrack', !tracking)}",
+   "new": "{row('點按追蹤', 'tapToTrack', !tracking)}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Tap to focus', 'tapToFocus')}",
+   "new": "{row('點按對焦', 'tapToFocus')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Double-tap stick levels', 'doubleTapLevel')}",
+   "new": "{row('雙擊搖桿強度', 'doubleTapLevel')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Record countdown', 'recordCountdown')}",
+   "new": "{row('錄影倒數', 'recordCountdown')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Confirm stop', 'confirmStopRecording')}",
+   "new": "{row('停止確認', 'confirmStopRecording')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Hide controls while recording', 'hideChromeWhileRecording')}",
+   "new": "{row('錄影時隱藏控制', 'hideChromeWhileRecording')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Recording border', 'showRecordingBorder')}",
+   "new": "{row('錄影紅框', 'showRecordingBorder')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "{row('Keep screen awake', 'keepScreenAwake')}",
+   "new": "{row('保持螢幕亮著', 'keepScreenAwake')}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "label={p.pictureFit === 'fill' ? 'Fill' : 'Fit'}\n          accessibilityLabel=\"Picture fit\"",
+   "new": "label={p.pictureFit === 'fill' ? '填滿' : '符合'}\n          accessibilityLabel=\"畫面符合\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "<PanelRow title=\"Gamepad\" last>",
+   "new": "<PanelRow title=\"手把\" last>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "accessibilityLabel=\"Gamepad\"",
+   "new": "accessibilityLabel=\"手把\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "<PanelBack label=\"Back to general\" onPress={() => setDetail(null)} />}>Layouts</PanelTitle>",
+   "new": "<PanelBack label=\"返回一般\" onPress={() => setDetail(null)} />}>版面</PanelTitle>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "label={grid ? 'Gridlines' : '關'}",
+   "new": "label={grid ? '格線' : '關'}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "accessibilityLabel=\"Audio channel\"",
+   "new": "accessibilityLabel=\"音訊聲道\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+   "old": "const DIRECTIONAL_WORD = { off: '關', front: 'Front', rear: 'Rear', surround: 'All' } as const;",
+   "new": "const DIRECTIONAL_WORD = { off: '關', front: '前方', rear: '後方', surround: '全向' } as const;"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "<PanelRow testID=\"monitor.general.layouts\" title=\"Layout\" onPress={onOpenLayouts}>\n        <RowValue value={name} />",
+   "new": "<PanelRow testID=\"monitor.general.layouts\" title=\"版面\" onPress={onOpenLayouts}>\n        <RowValue value={name === 'Default' ? '預設' : name} />"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "title=\"Edit layout\"",
+   "new": "title=\"編輯版面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "accessibilityLabel=\"Layout name\"",
+   "new": "accessibilityLabel=\"版面名稱\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "accessibilityLabel=\"Save name\"",
+   "new": "accessibilityLabel=\"儲存名稱\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "accessibilityLabel={l.name}",
+   "new": "accessibilityLabel={l.name === 'Default' ? '預設' : l.name}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "<Text numberOfLines={1} style={[styles.name, on && styles.nameOn]}>\n                {l.name}\n              </Text>",
+   "new": "<Text numberOfLines={1} style={[styles.name, on && styles.nameOn]}>\n                {l.name === 'Default' ? '預設' : l.name}\n              </Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "title=\"Save as new\"",
+   "new": "title=\"另存新版面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "title=\"Rename\"",
+   "new": "title=\"重新命名\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "title=\"Duplicate\"",
+   "new": "title=\"複製\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "title=\"Delete\"",
+   "new": "title=\"刪除\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "accessibilityLabel={`Layout ${l.name}`}",
+   "new": "accessibilityLabel={`版面 ${l.name === 'Default' ? '預設' : l.name}`}"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+   "old": "<Text numberOfLines={1} style={[styles.chipText, on && styles.chipTextOn]}>\n              {l.name}\n            </Text>",
+   "new": "<Text numberOfLines={1} style={[styles.chipText, on && styles.chipTextOn]}>\n              {l.name === 'Default' ? '預設' : l.name}\n            </Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutEditor.tsx",
+   "old": "accessibilityLabel=\"Edit layout\"",
+   "new": "accessibilityLabel=\"編輯版面\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutEditor.tsx",
+   "old": ">Edit layout</Text>",
+   "new": ">編輯版面</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutEditor.tsx",
+   "old": "accessibilityLabel=\"Done\"",
+   "new": "accessibilityLabel=\"完成\""
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutEditor.tsx",
+   "old": ">Done</Text>",
+   "new": ">完成</Text>"
+  },
+  {
+   "file": "Apps/Mobile/src/features/live/layout/LayoutEditor.tsx",
+   "old": ": 'Reset layout'}",
+   "new": ": '重設版面'}"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/moves.rs",
+   "old": "    pub fn lerp(&self, to: &Self, u: f64) -> Self {\n        let t = u.clamp(0.0, 1.0);\n        let pitch_delta = to.pitch - self.pitch;\n        Self {\n            yaw: self.yaw + (to.yaw - self.yaw) * t,\n            pitch: self.pitch + pitch_delta * t,\n            native_pitch: wrap_angle(self.native_pitch + pitch_delta * t),\n        }\n    }",
+   "new": "    pub fn lerp(&self, to: &Self, u: f64) -> Self {\n        let t = u.clamp(0.0, 1.0);\n        let pitch_delta = to.pitch - self.pitch;\n        Self {\n            yaw: self.yaw + (to.yaw - self.yaw) * t,\n            pitch: (self.pitch + pitch_delta * t).clamp(TILT_MIN, TILT_MAX),\n            // Pocket Studio TW: native pitch runs opposite display pitch\n            // (look up = native decreases; front/level sits near the\n            // +/-180 wrap). Adding pitch_delta sent the midpoint of a\n            // two-half preset recall to the tilt ceiling (the reported\n            // 163-degree runaway on large-angle crossings). Interpolate\n            // the wrapped native delta itself, like the TS\n            // GimbalPath.lerp, so sign and wrap are both right and t=1\n            // lands exactly on the saved native pitch.\n            native_pitch: wrap_angle(\n                self.native_pitch + wrap_angle(to.native_pitch - self.native_pitch) * t,\n            ),\n        }\n    }"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/moves.rs",
+   "old": "    #[test]\n    fn raw_yaw_unwraps_onto_the_reachable_arc() {",
+   "new": "    #[test]\n    fn lerp_native_pitch_runs_opposite_display_pitch_and_wraps() {\n        // Front/level: pitch 0 sits at native ~178, near the wrap;\n        // looking up 60 is native 118. The midpoint of a two-half\n        // recall must be pitch 30 / native 148, never native 88\n        // (pitch past the tilt ceiling).\n        let live = Waypoint { yaw: 200.0, pitch: 60.0, native_pitch: 118.0 };\n        let saved = Waypoint { yaw: 0.0, pitch: 0.0, native_pitch: 178.0 };\n        let middle = live.lerp(&saved, 0.5);\n        assert_eq!(middle.pitch, 30.0);\n        assert_eq!(middle.native_pitch, 148.0);\n        assert_eq!(live.lerp(&saved, 1.0).native_pitch, 178.0);\n        // Crossing the wrap the short way: -172 -> 178 is -10, not +350.\n        let down = Waypoint { yaw: 200.0, pitch: -10.0, native_pitch: -172.0 };\n        let cross = down.lerp(&saved, 0.5);\n        assert_eq!(cross.pitch, -5.0);\n        assert_eq!(cross.native_pitch, -177.0);\n    }\n\n    #[test]\n    fn raw_yaw_unwraps_onto_the_reachable_arc() {",
+   "insert": true
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "    pub fn preset_go(&mut self, slot: usize, now: f64) -> Vec<Command> {\n        let Some(target) = self.presets.slots.get(slot).copied().flatten() else {\n            self.notice(\"PRESET EMPTY\", \"info\");\n            return Vec::new();\n        };\n        let Some(live) = self.live_pose() else {\n            self.notice(\"NO GIMBAL ATTITUDE YET\", \"warning\");\n            return Vec::new();\n        };",
+   "new": "    pub fn preset_go(&mut self, slot: usize, now: f64) -> Vec<Command> {\n        let Some(saved) = self.presets.slots.get(slot).copied().flatten() else {\n            self.notice(\"PRESET EMPTY\", \"info\");\n            return Vec::new();\n        };\n        // Pocket Studio TW: clamp the recalled tilt to the camera's\n        // range, shifting native pitch the opposite way (native runs\n        // against display pitch) and re-wrapping it.\n        let pitch = saved.pitch.clamp(crate::moves::TILT_MIN, crate::moves::TILT_MAX);\n        let target = Waypoint {\n            pitch,\n            native_pitch: (saved.native_pitch - (pitch - saved.pitch) + 180.0).rem_euclid(360.0)\n                - 180.0,\n            ..saved\n        };\n        let Some(live) = self.live_pose() else {\n            self.notice(\"NO GIMBAL ATTITUDE YET\", \"warning\");\n            return Vec::new();\n        };\n        crate::link::log_line(\n            \"preset\",\n            format_args!(\n                \"preset {} recall saved pan={:.1} tilt={:.1} native={:.1} zoom={:?}; current pan={:.1} tilt={:.1} native={:.1}; target pan={:.1} tilt={:.1} native={:.1}\",\n                slot + 1,\n                saved.yaw,\n                saved.pitch,\n                saved.native_pitch,\n                self.presets.zooms[slot],\n                live.yaw,\n                live.pitch,\n                live.native_pitch,\n                target.yaw,\n                target.pitch,\n                target.native_pitch\n            ),\n        );"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        if can_send(&live, &target) {\n            out.push(target.timed_target(seconds));",
+   "new": "        if can_send(&live, &target) {\n            crate::link::log_line(\n                \"preset\",\n                format_args!(\n                    \"preset {} recall direct target sent pan={:.1} tilt={:.1} native={:.1} seconds={}\",\n                    slot + 1,\n                    target.yaw,\n                    target.pitch,\n                    target.native_pitch,\n                    seconds\n                ),\n            );\n            out.push(target.timed_target(seconds));"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "            if !(can_send(&live, &middle) && can_send(&middle, &target)) {\n                self.notice(\"PRESET CANNOT BE REACHED\", \"warning\");\n                return out;\n            }\n            out.push(middle.timed_target(half));",
+   "new": "            if !(can_send(&live, &middle) && can_send(&middle, &target)) {\n                crate::link::log_line(\n                    \"preset\",\n                    format_args!(\n                        \"preset {} recall cannot be reached: middle pan={:.1} tilt={:.1} native={:.1}\",\n                        slot + 1,\n                        middle.yaw,\n                        middle.pitch,\n                        middle.native_pitch\n                    ),\n                );\n                self.notice(\"PRESET CANNOT BE REACHED\", \"warning\");\n                return out;\n            }\n            crate::link::log_line(\n                \"preset\",\n                format_args!(\n                    \"preset {} recall two halves: middle sent pan={:.1} tilt={:.1} native={:.1}, then target pan={:.1} tilt={:.1} native={:.1}\",\n                    slot + 1,\n                    middle.yaw,\n                    middle.pitch,\n                    middle.native_pitch,\n                    target.yaw,\n                    target.pitch,\n                    target.native_pitch\n                ),\n            );\n            out.push(middle.timed_target(half));"
+  },
+  {
+   "file": "Apps/Desktop/crates/pm-controller/src/input.rs",
+   "old": "        match self.live_pose() {\n            Some(live) if can_send(&live, &target) => vec![target.timed_target(seconds)],\n            _ => Vec::new(),\n        }",
+   "new": "        match self.live_pose() {\n            Some(live) if can_send(&live, &target) => {\n                crate::link::log_line(\n                    \"preset\",\n                    format_args!(\n                        \"preset recall followup target sent pan={:.1} tilt={:.1} native={:.1}; current pan={:.1} tilt={:.1} native={:.1}\",\n                        target.yaw,\n                        target.pitch,\n                        target.native_pitch,\n                        live.yaw,\n                        live.pitch,\n                        live.native_pitch\n                    ),\n                );\n                vec![target.timed_target(seconds)]\n            }\n            other => {\n                crate::link::log_line(\n                    \"preset\",\n                    format_args!(\n                        \"preset recall followup refused: target pan={:.1} tilt={:.1} native={:.1}; current {:?}\",\n                        target.yaw,\n                        target.pitch,\n                        target.native_pitch,\n                        other.map(|live| (live.yaw, live.pitch, live.native_pitch))\n                    ),\n                );\n                Vec::new()\n            }\n        }"
   }
  ]
 }

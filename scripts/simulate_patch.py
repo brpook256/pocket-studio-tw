@@ -140,6 +140,20 @@ def main() -> None:
             "Apps/Mobile/src/features/live/status/LiveStatusChrome.tsx",
             "Apps/Mobile/src/features/live/status/LiveTelemetry.tsx",
             "Apps/Desktop/crates/pm-controller/src/state.rs",
+            # WB highlight / multiview / general zh-TW / PTZ tilt anchors
+            # must survive CRLF too.
+            "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx",
+            "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx",
+            "Apps/Mobile/src/features/live/format.ts",
+            "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx",
+            "Apps/Mobile/src/features/multiview/MultiviewSheets.tsx",
+            "Apps/Mobile/src/features/multiview/MultiviewTile.tsx",
+            "Apps/Mobile/src/features/multiview/FocusedControls.tsx",
+            "Apps/Mobile/src/core/multicam/stageJournal.ts",
+            "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx",
+            "Apps/Mobile/src/features/live/layout/LayoutEditor.tsx",
+            "Apps/Desktop/crates/pm-controller/src/moves.rs",
+            "Apps/Desktop/crates/pm-controller/src/input.rs",
         ]
         for crlf_rel in crlf_files:
             crlf = (SNAPSHOT / crlf_rel).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -679,6 +693,54 @@ def main() -> None:
             "softap supervisor must spawn on Lost and on watchdog FullRejoin"
         assert "if station && !auto_reconnect_spawned" not in camera_re
         print("content checks: power-cycle auto-reconnect both modes until success OK")
+        # WB page zh-TW + highlight follows the operator's choice (the
+        # body only reports auto/custom, so a derived tab stuck on 色溫).
+        wb = (root / "Apps/Mobile/src/features/live/capture/CaptureSheetHost.tsx").read_text(encoding="utf-8")
+        for needle in ("options={['自動', '預設', '色溫']}", "<PanelLabel>色溫</PanelLabel>",
+                       "<PanelLabel>色偏 G-M</PanelLabel>", "chosenTab", "setChosenTab(i)",
+                       "chosenPreset", "WB_PRESET_KELVIN"):
+            assert needle in wb, f"CaptureSheetHost missing {needle}"
+        for gone in ("'Preset', 'Kelvin'", ">Temperature<", "Tint G–M"):
+            assert gone not in wb, f"CaptureSheetHost still has {gone}"
+        fmt = (root / "Apps/Mobile/src/features/live/format.ts").read_text(encoding="utf-8")
+        for needle in ("daylight: '日光'", "cloudy: '陰天'", "incandescent: '鎢絲燈'",
+                       "fluorescent: '螢光燈'", "custom: '自訂'"):
+            assert needle in fmt, f"format.ts missing {needle}"
+        # Multiview + general settings zh-TW sweep.
+        mvs = (root / "Apps/Mobile/src/features/multiview/MultiviewScreen.tsx").read_text(encoding="utf-8")
+        for needle in ("尚無相機", "同一畫面最多四台。", "加入示範相機", "加入相機",
+                       'caption="離開"', "caption={stage.layout === 'grid' ? '格線' : '主畫面'}",
+                       "caption={stage.fill ? '填滿' : '符合畫面'}", 'caption="加入"'):
+            assert needle in mvs, f"MultiviewScreen missing {needle}"
+        for gone in (">No cameras<", "Up to four on one screen.", 'caption="Exit"',
+                     'caption="Add"', "'Demo cameras'"):
+            assert gone not in mvs, f"MultiviewScreen still has {gone}"
+        general = (root / "Apps/Mobile/src/features/live/capture/CameraSettingsSheet.tsx").read_text(encoding="utf-8")
+        for needle in ("label: '一般'", ">白平衡</PanelTitle>", "點按追蹤", "點按對焦",
+                       "雙擊搖桿強度", "錄影倒數", "停止確認", "錄影時隱藏控制",
+                       "錄影紅框", "保持螢幕亮著", "'填滿' : '符合'", 'title="手把"',
+                       ">版面</PanelTitle>"):
+            assert needle in general, f"CameraSettingsSheet missing {needle}"
+        for gone in ("'Tap to track'", "'Confirm stop'", "'Hide controls while recording'",
+                     "'Keep screen awake'", ">White balance<", ">Layouts<"):
+            assert gone not in general, f"CameraSettingsSheet still has {gone}"
+        layouts = (root / "Apps/Mobile/src/features/live/layout/LayoutsPanel.tsx").read_text(encoding="utf-8")
+        for needle in ('title="版面"', 'title="編輯版面"', "'預設'"):
+            assert needle in layouts, f"LayoutsPanel missing {needle}"
+        # PTZ preset recall: native pitch interpolates its own wrapped
+        # delta (opposite sign to display pitch), tilt clamped, and the
+        # recall logs saved/current/target for diagnosis.
+        moves = (root / "Apps/Desktop/crates/pm-controller/src/moves.rs").read_text(encoding="utf-8")
+        assert "wrap_angle(to.native_pitch - self.native_pitch)" in moves
+        assert "self.native_pitch + pitch_delta" not in moves, \
+            "lerp must not add display pitch delta to native pitch (tilt ceiling runaway)"
+        assert "lerp_native_pitch_runs_opposite_display_pitch_and_wraps" in moves
+        inp = (root / "Apps/Desktop/crates/pm-controller/src/input.rs").read_text(encoding="utf-8")
+        for needle in ("recall saved pan=", "recall direct target sent",
+                       "recall two halves: middle sent", "recall followup target sent",
+                       "TILT_MIN, crate::moves::TILT_MAX"):
+            assert needle in inp, f"input.rs missing {needle}"
+        print("content checks: WB highlight+zh, multiview/general zh, PTZ tilt wrap fix+logs OK")
     print("SIMULATION OK")
 
 
