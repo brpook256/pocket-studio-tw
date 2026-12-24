@@ -163,6 +163,12 @@ def main() -> None:
         assert "不會讓電腦加入相機的 Wi-Fi" not in backend, \
             "camera Wi-Fi join must be unblocked for album access"
         assert "pub fn join_camera_wifi" in backend and "pub fn join_saved_camera_wifi" in backend
+        # Already on the camera SSID (joined in Windows first): skip profile
+        # creation and open 192.168.2.1 directly; add-profile failure with a
+        # saved profile must not refuse the connection (Run #57 screenshot).
+        assert backend.count("already_on_camera_wifi(ssid)") >= 3, \
+            "camera Wi-Fi join must detect already-joined PC and skip netsh profile creation"
+        assert "Windows could not save the camera Wi-Fi profile" not in backend
         album = (root / "Apps/Mobile/src/features/media/MediaLibraryScreen.tsx").read_text(encoding="utf-8")
         assert "縮圖、播放與下載需要相機開啟媒體服務" in album
         brand = (root / "Apps/Mobile/src/features/startup/brand.ts").read_text(encoding="utf-8")
