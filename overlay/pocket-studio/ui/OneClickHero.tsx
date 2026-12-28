@@ -39,8 +39,8 @@ export function OneClickHero({ cameraName, networkName, live, busy, warning, onP
     : live
     ? '已連線，正在監看'
     : hasSaved
-      ? `按一下自動找到相機${networkName ? ` · ${networkName}` : ''}，不必輸入 IP`
-      : '第一次先讓相機連上家用 Wi-Fi 或電腦熱點，之後按一下就能連線';
+      ? `已登記相機${networkName ? ` · ${networkName}` : ''}：先直接連線，找不到才用藍牙喚醒`
+      : '第一次先讓相機連上家用 Wi-Fi 或電腦熱點登記，之後按一下直接連線';
   const action = busy ? '連線中…' : live ? '開啟監看' : warning ? '輸入密碼' : hasSaved ? '連線' : '配對相機';
 
   return (
@@ -58,7 +58,7 @@ export function OneClickHero({ cameraName, networkName, live, busy, warning, onP
         <View style={styles.steps}>
           <Icon icon={Wifi01Icon} size={13} color={colors.mutedForeground} />
           <Text numberOfLines={1} style={styles.stepsText}>
-            相機連上 Wi-Fi → 自動找到相機 → 開啟監看
+            已登記相機 → 直接連線 → 開啟監看（找不到才藍牙喚醒）
           </Text>
         </View>
       </View>

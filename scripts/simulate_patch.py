@@ -170,7 +170,7 @@ def main() -> None:
             "hero must not open the most recent saved camera regardless of path kind"
         hero = (root / "Apps/Mobile/src/features/pairing/OneClickHero.tsx").read_text(encoding="utf-8")
         for needle in ("export function OneClickHero", "連線", "開啟監看", "配對相機",
-                       "相機連上 Wi-Fi → 自動找到相機 → 開啟監看"):
+                       "已登記相機 → 直接連線 → 開啟監看（找不到才藍牙喚醒）", "先直接連線，找不到才用藍牙喚醒"):
             assert needle in hero, f"hero missing {needle}"
         assert "加入相機 Wi-Fi" not in hero and "加入相機 Wi-Fi" not in home
         copy = (root / "Apps/Mobile/src/features/pairing/copy.ts").read_text(encoding="utf-8")
@@ -663,6 +663,29 @@ def main() -> None:
         assert "pub fn probe_remembered_ip" in station_fast
         assert "remembered IP" in station_fast and "direct probe" in station_fast
         print("content checks: remembered-IP direct probe + BLE wake race OK")
+        # Pre-registration direct connect: registered camera + fixed
+        # shared router tried over LAN first (remembered address +
+        # discovery) for a short window; Bluetooth wake is fallback
+        # only, in fast connect, station_join and auto-reconnect.
+        # Camera-Wi-Fi (SoftAP) stays a user-selected option, never an
+        # auto-switch from this path.
+        for needle in ("DIRECT_FIRST_TIMEOUT", "fn wait_direct_first",
+                       "preregistered direct-first stage=",
+                       "Bluetooth wake skipped", "Bluetooth wake fallback",
+                       "direct-first-found-ble-skipped",
+                       "direct-first-timeout-ble-fallback",
+                       "已登記相機：先直接連線，找不到才用藍牙喚醒",
+                       "直接連線找不到，改用藍牙喚醒相機"):
+            assert connect_fast.count(needle) >= 2, f"connect.rs missing {needle} (real + comment copy)"
+        assert connect_fast.count("wait_direct_first(&lan_found") >= 3, \
+            "direct-first window must guard fast connect, station_join, auto-reconnect"
+        assert "(false, Some(address), Some(password))" in connect_fast
+        assert "(false, Some(address), Some(ssid), Some(password))" in connect_fast
+        assert "direct_found || lan_found.load" in connect_fast
+        assert "正在同時用藍牙喚醒相機並在 Wi-Fi 上尋找" not in connect_fast.split(
+            "patch-idempotence anchors")[1].split("*/",1)[1], \
+            "live code must not claim simultaneous BLE wake anymore"
+        print("content checks: preregistered direct-first LAN, BLE fallback only, zh-TW OK")
         # Charging battery: green + lightning like the camera screen,
         # only from real telemetry (known reading + charging flag);
         # unknown battery is -1/dash, never a faked 0 % or charging.
