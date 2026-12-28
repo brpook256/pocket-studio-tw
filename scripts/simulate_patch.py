@@ -393,7 +393,7 @@ def main() -> None:
                        "an_unanswered_identity_proceeds_to_the_join_without_it"):
             assert needle in cam_station, f"opc-camera station.rs missing {needle}"
         desk_station = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
-        for needle in ("resending identity request cmd=07/07",
+        for needle in ("resending request cmd={cmd_set:02x}/{cmd_id:02x}",
                        "identity unavailable over Bluetooth; proceeding to role/join without it",
                        "StationInput::IdentityUnavailable",
                        "timeout.min(Duration::from_secs(6))"):
@@ -784,6 +784,35 @@ def main() -> None:
                        "timeout.min(Duration::from_secs(6))"):
             assert needle in sta_pc, f"station.rs missing {needle}"
         print("content checks: power-cycle reconnect stale-live/manual-stop/probe-life/fresh-BLE OK")
+        # Album return + audio + power-cycle batch (logs 1989543a /
+        # 2e16a800): bit-clear unacked exit must enable live view,
+        # one resume loop only, shoot-mode switch on enable, 300 ms
+        # audio lead with underrun log, Join resent while waiting,
+        # supervisor takes over in 2.5 s and never dies silently.
+        resume_rs = (root / "Apps/Desktop/crates/opc-media/src/resume.rs").read_text(encoding="utf-8")
+        for needle in ("attempt < 2", "attempt < 8",
+                       "ResumePolicy::action(2, false, false, false)"):
+            assert needle in resume_rs, f"resume.rs missing {needle}"
+        assert "if in_playback || !exit_acknowledged" not in resume_rs
+        media_rs = (root / "Apps/Desktop/crates/pm-desktop/src/media.rs").read_text(encoding="utf-8")
+        for needle in ("const RESUME_MOST: u32 = 14;",
+                       "exit loop already running; not restarting it",
+                       "commands.push(Command::SetShootingMode(mode));\n            commands.push(Command::LiveViewEnable);"):
+            assert needle in media_rs, f"media.rs missing {needle}"
+        playback_rs = (root / "Apps/Desktop/crates/pm-controller/src/playback.rs").read_text(encoding="utf-8")
+        for needle in ("pub const AUDIO_LEAD_MS: i64 = 300;", "pts_remainder",
+                       "clock_ms - AUDIO_LEAD_MS - self.pts", '"300 ms lead"'):
+            assert needle in playback_rs, f"playback.rs missing {needle}"
+        player_rs = (root / "Apps/Desktop/crates/pm-desktop/src/player.rs").read_text(encoding="utf-8")
+        for needle in ("take_underruns", "audio underrun:", "samples.chunks(1024)",
+                       "const MOST_QUEUED_SECONDS: f64 = 4.0;"):
+            assert needle in player_rs, f"player.rs missing {needle}"
+        sta2 = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
+        assert "(0x07, 0x47) => Some(Duration::from_secs(8))" in sta2
+        con2 = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        assert con2.count("supervisor started; giving same-address retries 2.5s") == 3
+        assert "for _ in 0..60" not in con2
+        print("content checks: album-return enable/audio lead+underrun/join-resend/supervisor OK")
     print("SIMULATION OK")
 
 
