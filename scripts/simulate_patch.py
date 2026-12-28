@@ -813,34 +813,33 @@ def main() -> None:
         assert con2.count("supervisor started; giving same-address retries 2.5s") == 3
         assert "for _ in 0..60" not in con2
         print("content checks: album-return enable/audio lead+underrun/join-resend/supervisor OK")
-        # Batch 2026-12-28: audio monitor speaker (default on) +
-        # unknown-pkt probe, 退出回放 force button, reconnect
-        # session-open candidates + 5 provision attempts, PC hotspot
-        # allowed (log e8715c78 ser8).
+        # Batch 2026-12-28: reconnect session-open candidates + 5
+        # provision attempts, PC hotspot allowed (log e8715c78 ser8).
+        # Audio-monitor speaker/probe and the 退出回放 button were
+        # removed 2026-12-29 (user: both useless, delete); assert
+        # they stay gone, automatic return-to-live stays.
         live_tsx = (root / "Apps/Mobile/src/features/live/LiveScreen.tsx").read_text(encoding="utf-8")
-        for needle in ("monitor.audioMonitor", "useState(true)", "monitor.exitPlayback",
-                       "退出回放", "force: true"):
-            assert needle in live_tsx, f"LiveScreen missing {needle}"
-        assert "force_exit_playback" in media_rs
+        for needle in ("monitor.audioMonitor", "monitor.exitPlayback",
+                       "退出回放", "force: true", "監聽聲音"):
+            assert needle not in live_tsx, f"LiveScreen still has {needle}"
+        assert "force_exit_playback" not in media_rs
+        assert "return-to-live: sent exit-playback" in media_rs
         lan_rs = (root / "Apps/Desktop/crates/opc-camera/src/lan.rs").read_text(encoding="utf-8")
         assert "read_identity_or_open" in lan_rs
         assert "pc_hotspot_allows" in sta2 and "192, 168, 137, 1" in sta2
         assert con2.count("pc_hotspot_allows") >= 3
         sess_rs = (root / "Apps/Desktop/crates/opc-camera/src/session.rs").read_text(encoding="utf-8")
-        assert "unknown_packets" in sess_rs
-        print("content checks: audio-monitor/exit-playback/reconnect/hotspot OK")
-        # Batch 2026-12-28b: force exit via shoot-mode switch +
-        # datalink restart; Windows-profile/hotspot password recovery
+        assert "unknown_packets" not in sess_rs
+        link_rs = (root / "Apps/Desktop/crates/pm-controller/src/link.rs").read_text(encoding="utf-8")
+        assert "audio-monitor probe" not in link_rs
+        print("content checks: removed audio-monitor/exit-playback, reconnect/hotspot kept OK")
+        # Batch 2026-12-28b: Windows-profile/hotspot password recovery
         # so auto-reconnect BLE wake is not skipped (log f9f4d866).
-        for needle in ("shoot-mode switch + datalink restart",
-                       "Command::SetShootingMode(other)",
-                       "camera.reconnect()"):
-            assert needle in media_rs, f"media.rs missing {needle}"
         assert "pub fn windows_wifi_password" in sta2
         assert "Key Content" in sta2 and "hostednetwork" in sta2
         assert con2.count("windows_wifi_password") >= 4
         assert con2.count("hotspot_saved") >= 4
-        print("content checks: force-exit mode-switch/restart + windows password recovery OK")
+        print("content checks: windows password recovery OK")
     print("SIMULATION OK")
 
 

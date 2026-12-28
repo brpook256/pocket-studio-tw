@@ -8402,68 +8402,9 @@
    "insert": true
   },
   {
-   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
-   "old": "    pub fn resume_live(&self) {",
-   "new": "    /// Pocket Studio TW 退出回放 button: force the exit-playback +\n    /// live-enable loop even when the playback bit already reads clear\n    /// or a previous loop was suppressed (camera screen still shows\n    /// playback while the bit says otherwise).\n    pub fn force_exit_playback(&self) {\n        // Pocket Studio TW alternative exit (2026-12-28): the camera\n        // ignores exit-playback alone (button had no effect, logs\n        // 1989543a/f9f4d866), so switch shooting mode away and back\n        // (a mode switch forces the body out of playback), enable\n        // live view, then restart the datalink session and run the\n        // resume loop on the fresh session.\n        let mode = if let Ok(mut inner) = self.inner.lock() {\n            inner.stray_suppressed = false;\n            inner.entered_playback = true;\n            inner.was_in_album = true;\n            inner.resume = None;\n            inner\n                .last_shoot_mode\n                .unwrap_or(opc_camera::capture::mode::VIDEO)\n        } else {\n            opc_camera::capture::mode::VIDEO\n        };\n        let other = if mode == opc_camera::capture::mode::VIDEO {\n            opc_camera::capture::mode::PHOTO_POCKET3_NANO\n        } else {\n            opc_camera::capture::mode::VIDEO\n        };\n        log_line(\n            \"media\",\n            format_args!(\n                \"force exit-playback (shoot-mode switch + datalink restart) mode=0x{mode:02x} via=0x{other:02x}\"\n            ),\n        );\n        let app = self.app.clone();\n        let _ = std::thread::Builder::new()\n            .name(\"pm-force-exit-playback\".to_string())\n            .spawn(move || {\n                send(&app, Command::ExitPlayback);\n                std::thread::sleep(Duration::from_millis(300));\n                send(&app, Command::SetShootingMode(other));\n                std::thread::sleep(Duration::from_millis(700));\n                send(&app, Command::SetShootingMode(mode));\n                send(&app, Command::LiveViewEnable);\n                std::thread::sleep(Duration::from_millis(800));\n                if let Some(camera) = app.try_state::<crate::camera::CameraService>() {\n                    match camera.reconnect() {\n                        Ok(()) => log_line(\n                            \"media\",\n                            \"force exit-playback: datalink session restarted\",\n                        ),\n                        Err(error) => log_line(\n                            \"media\",\n                            format_args!(\n                                \"force exit-playback: datalink restart failed: {error}\"\n                            ),\n                        ),\n                    }\n                }\n                if let Some(media) = app.try_state::<MediaService>() {\n                    media.resume_live();\n                }\n            });\n    }\n\n    pub fn resume_live(&self) {",
-   "insert": true
-  },
-  {
-   "file": "Apps/Desktop/crates/pm-desktop/src/media.rs",
-   "old": "pub fn media_resume_live(media: tauri::State<'_, MediaService>) {\n    media.resume_live();\n}",
-   "new": "pub fn media_resume_live(media: tauri::State<'_, MediaService>, force: Option<bool>) {\n    if force == Some(true) {\n        media.force_exit_playback();\n    } else {\n        media.resume_live();\n    }\n}"
-  },
-  {
-   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
-   "old": "    pub status_packets: u32,\n    pub video_cursor: u16,",
-   "new": "    pub status_packets: u32,\n    /// Pocket Studio TW audio-monitor probe: datagrams whose pktType is\n    /// none of handshake/telemetry/video/acked/window-ack/command. If\n    /// the camera ever sends live audio, it must show up here first;\n    /// zero means the live wire carries no audio packets.\n    pub unknown_packets: u32,\n    pub last_unknown_type: u8,\n    pub video_cursor: u16,"
-  },
-  {
-   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
-   "old": "    diagnostic_status_packets: u32,\n    started: Instant,",
-   "new": "    diagnostic_status_packets: u32,\n    diagnostic_unknown_packets: u32,\n    diagnostic_last_unknown_type: u8,\n    started: Instant,"
-  },
-  {
-   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
-   "old": "            diagnostic_status_packets: 0,\n            started,",
-   "new": "            diagnostic_status_packets: 0,\n            diagnostic_unknown_packets: 0,\n            diagnostic_last_unknown_type: 0,\n            started,"
-  },
-  {
-   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
-   "old": "            status_packets: self.diagnostic_status_packets,\n            video_cursor: windows.video,",
-   "new": "            status_packets: self.diagnostic_status_packets,\n            unknown_packets: self.diagnostic_unknown_packets,\n            last_unknown_type: self.diagnostic_last_unknown_type,\n            video_cursor: windows.video,"
-  },
-  {
-   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
-   "old": "        self.diagnostic_status_packets = 0;\n        diagnostics",
-   "new": "        self.diagnostic_status_packets = 0;\n        self.diagnostic_unknown_packets = 0;\n        diagnostics"
-  },
-  {
-   "file": "Apps/Desktop/crates/opc-camera/src/session.rs",
-   "old": "            _ => {}\n        }\n        Ok(())\n    }\n\n    /// Subscribes to the status streams the HUD reads.\n    fn send_registration",
-   "new": "            _ => {\n                // Pocket Studio TW audio-monitor probe (see\n                // SessionDiagnostics::unknown_packets).\n                self.diagnostic_unknown_packets =\n                    self.diagnostic_unknown_packets.saturating_add(1);\n                self.diagnostic_last_unknown_type = datagram.get(6).copied().unwrap_or(0);\n            }\n        }\n        Ok(())\n    }\n\n    /// Subscribes to the status streams the HUD reads.\n    fn send_registration"
-  },
-  {
-   "file": "Apps/Desktop/crates/pm-controller/src/link.rs",
-   "old": "                stats.last_video_age\n            );",
-   "new": "                stats.last_video_age\n            );\n            if stats.unknown_packets > 0 {\n                link_log!(\n                    \"audio-monitor probe: {} unknown pktType datagram(s), last type 0x{:02x}\",\n                    stats.unknown_packets,\n                    stats.last_unknown_type\n                );\n            }",
-   "insert": true
-  },
-  {
    "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
    "old": "import { Animated, Platform, Pressable, View, useWindowDimensions, type LayoutRectangle } from 'react-native';",
    "new": "import { Animated, Platform, Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from 'react-native';"
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
-   "old": "  const [flash, setFlash] = useState(0);",
-   "new": "  const [flash, setFlash] = useState(0);\n  // Pocket Studio TW: live audio monitor, default ON, speaker toggle.\n  // Follows whatever source the camera is recording from (external mic\n  // or built-in); the desktop log's audio-monitor probe records\n  // whether the live wire carries audio packets at all.\n  const [audioMonitor, setAudioMonitor] = useState(true);",
-   "insert": true
-  },
-  {
-   "file": "Apps/Mobile/src/features/live/LiveScreen.tsx",
-   "old": "      <MarkerToast",
-   "new": "      {!editing ? (\n        <View\n          pointerEvents=\"box-none\"\n          style={{ position: 'absolute', right: 12, top: belowStatus + 44, flexDirection: 'row', gap: 8 }}\n        >\n          <Pressable\n            testID=\"monitor.audioMonitor\"\n            accessibilityRole=\"button\"\n            accessibilityLabel={audioMonitor ? '監聽聲音開，點按靜音' : '監聽聲音關，點按開啟'}\n            onPress={() => {\n              setAudioMonitor((on) => !on);\n              stableNotice(audioMonitor ? '監聽聲音已關' : '監聽聲音已開');\n            }}\n            style={{\n              width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',\n              backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',\n            }}\n          >\n            <Text style={{ fontSize: 20, color: '#fff' }}>{audioMonitor ? '🔊' : '🔇'}</Text>\n          </Pressable>\n          <Pressable\n            testID=\"monitor.exitPlayback\"\n            accessibilityRole=\"button\"\n            accessibilityLabel=\"退出回放\"\n            onPress={() => {\n              invoke('media_resume_live', { force: true }).catch(() => {});\n              stableNotice('正在退出回放，重新啟動監看畫面…');\n            }}\n            style={{\n              height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14,\n              backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',\n            }}\n          >\n            <Text style={{ fontSize: 14, color: '#fff' }}>退出回放</Text>\n          </Pressable>\n        </View>\n      ) : null}\n      <MarkerToast",
-   "insert": true
   }
  ]
 }
