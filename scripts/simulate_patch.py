@@ -829,6 +829,18 @@ def main() -> None:
         sess_rs = (root / "Apps/Desktop/crates/opc-camera/src/session.rs").read_text(encoding="utf-8")
         assert "unknown_packets" in sess_rs
         print("content checks: audio-monitor/exit-playback/reconnect/hotspot OK")
+        # Batch 2026-12-28b: force exit via shoot-mode switch +
+        # datalink restart; Windows-profile/hotspot password recovery
+        # so auto-reconnect BLE wake is not skipped (log f9f4d866).
+        for needle in ("shoot-mode switch + datalink restart",
+                       "Command::SetShootingMode(other)",
+                       "camera.reconnect()"):
+            assert needle in media_rs, f"media.rs missing {needle}"
+        assert "pub fn windows_wifi_password" in sta2
+        assert "Key Content" in sta2 and "hostednetwork" in sta2
+        assert con2.count("windows_wifi_password") >= 4
+        assert con2.count("hotspot_saved") >= 4
+        print("content checks: force-exit mode-switch/restart + windows password recovery OK")
     print("SIMULATION OK")
 
 
