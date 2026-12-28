@@ -234,7 +234,7 @@ def main() -> None:
                        "discovery superseded by a manual connect",
                        "ble exchange: request cmd=", "ble exchange: timeout cmd=",
                        "recovered identity reply cmd=07/07",
-                       "provision attempt {attempt}/3"):
+                       "provision attempt {attempt}/5"):
             assert needle in station, f"station.rs missing {needle}"
         assert station.count("if superseded(round)") >= 6, \
             "discovery must checkpoint between probe stages"
@@ -813,6 +813,22 @@ def main() -> None:
         assert con2.count("supervisor started; giving same-address retries 2.5s") == 3
         assert "for _ in 0..60" not in con2
         print("content checks: album-return enable/audio lead+underrun/join-resend/supervisor OK")
+        # Batch 2026-12-28: audio monitor speaker (default on) +
+        # unknown-pkt probe, 退出回放 force button, reconnect
+        # session-open candidates + 5 provision attempts, PC hotspot
+        # allowed (log e8715c78 ser8).
+        live_tsx = (root / "Apps/Mobile/src/features/live/LiveScreen.tsx").read_text(encoding="utf-8")
+        for needle in ("monitor.audioMonitor", "useState(true)", "monitor.exitPlayback",
+                       "退出回放", "force: true"):
+            assert needle in live_tsx, f"LiveScreen missing {needle}"
+        assert "force_exit_playback" in media_rs
+        lan_rs = (root / "Apps/Desktop/crates/opc-camera/src/lan.rs").read_text(encoding="utf-8")
+        assert "read_identity_or_open" in lan_rs
+        assert "pc_hotspot_allows" in sta2 and "192, 168, 137, 1" in sta2
+        assert con2.count("pc_hotspot_allows") >= 3
+        sess_rs = (root / "Apps/Desktop/crates/opc-camera/src/session.rs").read_text(encoding="utf-8")
+        assert "unknown_packets" in sess_rs
+        print("content checks: audio-monitor/exit-playback/reconnect/hotspot OK")
     print("SIMULATION OK")
 
 
