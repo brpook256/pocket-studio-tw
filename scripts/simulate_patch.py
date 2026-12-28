@@ -396,7 +396,7 @@ def main() -> None:
         for needle in ("resending identity request cmd=07/07",
                        "identity unavailable over Bluetooth; proceeding to role/join without it",
                        "StationInput::IdentityUnavailable",
-                       "timeout.min(Duration::from_secs(12))"):
+                       "timeout.min(Duration::from_secs(6))"):
             assert needle in desk_station, f"pm-desktop station.rs missing {needle}"
         connect38 = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
         assert "locked.drain(..512)" in connect38, "telemetry queue must be capped"
@@ -764,6 +764,26 @@ def main() -> None:
                        "TILT_MIN, crate::moves::TILT_MAX"):
             assert needle in inp, f"input.rs missing {needle}"
         print("content checks: WB highlight+zh, multiview/general zh, PTZ tilt wrap fix+logs OK")
+        # Power-cycle reconnect (log b47b5b58): stale has_picture must
+        # not flip recovering->live, supervisor needs sustained live,
+        # manual join stops the stale UDP retry loop, LAN probes
+        # outlive BLE provisioning, silent Join retries fresh BLE.
+        cam_pc = (root / "Apps/Desktop/crates/pm-desktop/src/camera.rs").read_text(encoding="utf-8")
+        assert "has_picture = false;" in cam_pc.split("FromCamera::Recovering")[1].split("FromCamera::Lost")[0], \
+            "Recovering must clear has_picture or phase flips back to live"
+        con_pc = (root / "Apps/Desktop/crates/pm-desktop/src/connect.rs").read_text(encoding="utf-8")
+        assert con_pc.count("sustained 1s") >= 2, "supervisor sustained-live check in both copies"
+        assert '"live" | "live-start" | "datalink"' not in con_pc
+        assert "manual station_join: stale link stopped" in con_pc
+        assert "fast-connect manual: stale link stopped" in con_pc
+        assert "Duration::from_secs(45)" not in con_pc, "LAN probe must outlive provisioning"
+        assert con_pc.count("Duration::from_secs(300)") >= 10
+        sta_pc = (root / "Apps/Desktop/crates/pm-desktop/src/station.rs").read_text(encoding="utf-8")
+        for needle in ("silent_join", "fresh Bluetooth session retry",
+                       "policy.attempts = 1", "reply_timeout.min(25.0)",
+                       "timeout.min(Duration::from_secs(6))"):
+            assert needle in sta_pc, f"station.rs missing {needle}"
+        print("content checks: power-cycle reconnect stale-live/manual-stop/probe-life/fresh-BLE OK")
     print("SIMULATION OK")
 
 
