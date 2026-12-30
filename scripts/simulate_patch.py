@@ -628,6 +628,10 @@ def main() -> None:
         assert "blackMarker: Rect" in layout50 and "fixed black control" in layout50
         assert "portrait Surface: controls stay in the black zone" in (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts").read_text(encoding="utf-8")
         print("content checks: portrait fixed control zone below picture OK")
+        # Compact portrait tablet: rows + cluster share one band.
+        assert "compact portrait tablet (Surface rotated)" in layout50
+        assert "compact portrait tablet: rows and cluster share one band" in (root / "Apps/Mobile/src/features/live/layout/fieldMonitorLayout.test.ts").read_text(encoding="utf-8")
+        print("content checks: compact portrait tablet band OK")
         # Marker button immediately left of record with a gap, both
         # orientations; portrait Fit/Fill cannot slide under it.
         assert layout50.count("blackMarker = rect(record.x - 16 - 56, midY(record) - 28, 56, 56)") == 2, \
